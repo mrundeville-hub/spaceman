@@ -100,6 +100,12 @@ impl Config {
             .any(|rule| rule.action == WindowDisposition::Ignored)
     }
 
+    /// Whether any rule looks at titles, so a new title can change what a window does.
+    #[must_use]
+    pub fn matches_titles(&self) -> bool {
+        self.rules.iter().any(|rule| rule.matcher.matches_titles())
+    }
+
     /// Whether some rule that can match `bundle_id`'s windows looks at titles, so a window's
     /// disposition is unknown until its title is read.
     #[must_use]

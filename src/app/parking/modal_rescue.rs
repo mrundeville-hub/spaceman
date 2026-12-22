@@ -657,7 +657,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         if apps.is_empty() {
             return 0;
         }
-        let Some(candidates_raw) = self.backend.modal_window_candidates() else {
+        let pids = apps.keys().map(|app| app.pid).collect();
+        let Some(candidates_raw) = self.backend.modal_window_candidates(&pids) else {
             return 0;
         };
         let now = self.backend.now();

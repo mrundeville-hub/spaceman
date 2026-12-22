@@ -88,8 +88,12 @@ pub(super) trait WorkspaceBackend {
         &mut self,
         window: &crate::PhysicalWindowId,
     ) -> Result<crate::Rect, macos::WindowAccessError>;
-    /// Visible-alpha window-server entries on layers 0, 3, and 8 for off-screen modal rescue.
-    fn modal_window_candidates(&mut self) -> Option<Vec<macos::ModalWindowCandidate>> {
+    /// Visible-alpha window-server entries on layers 0, 3, and 8 of the applications in `pids`,
+    /// for off-screen modal rescue.
+    fn modal_window_candidates(
+        &mut self,
+        _pids: &HashSet<i32>,
+    ) -> Option<Vec<macos::ModalWindowCandidate>> {
         None
     }
     /// Frame and layer of `window` if it is visible-alpha on a modal-rescue layer (0, 3, 8).
@@ -121,6 +125,14 @@ pub(super) trait WorkspaceBackend {
     /// Authoritative window-server frames for all windows in one snapshot.
     /// Use for per-cycle checks instead of repeated single-window queries.
     fn window_server_frames(&mut self) -> Option<HashMap<u32, crate::Rect>>;
+    /// Authoritative window-server frames that include those of `windows`, much cheaper than
+    /// all of them. A window missing here is missing from the full list too.
+    fn window_server_frames_of(
+        &mut self,
+        _windows: &[crate::PhysicalWindowId],
+    ) -> Option<HashMap<u32, crate::Rect>> {
+        self.window_server_frames()
+    }
     /// Window-server frames for windows currently on screen; proves a window
     /// still exists when an Accessibility snapshot omits it.
     fn onscreen_window_frames(&mut self) -> Option<HashMap<u32, crate::Rect>>;
@@ -385,8 +397,11 @@ impl WorkspaceBackend for MacWorkspaceBackend {
         macos::frame(window)
     }
 
-    fn modal_window_candidates(&mut self) -> Option<Vec<macos::ModalWindowCandidate>> {
-        macos::modal_window_candidates()
+    fn modal_window_candidates(
+        &mut self,
+        pids: &HashSet<i32>,
+    ) -> Option<Vec<macos::ModalWindowCandidate>> {
+        macos::modal_window_candidates(pids)
     }
 
     fn modal_window_frame(
@@ -409,6 +424,13 @@ impl WorkspaceBackend for MacWorkspaceBackend {
 
     fn window_server_frames(&mut self) -> Option<HashMap<u32, crate::Rect>> {
         macos::window_server_frames()
+    }
+
+    fn window_server_frames_of(
+        &mut self,
+        windows: &[crate::PhysicalWindowId],
+    ) -> Option<HashMap<u32, crate::Rect>> {
+        macos::window_server_frames_of(windows)
     }
 
     fn onscreen_window_frames(&mut self) -> Option<HashMap<u32, crate::Rect>> {

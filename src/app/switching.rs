@@ -529,7 +529,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 );
                 return false;
             }
-            let Some(frames) = self.reveal_frames(&pending) else {
+            let Some(frames) = self.backend.window_server_frames_of(&pending) else {
                 self.backend.pause(REVEAL_POLL_INTERVAL);
                 continue;
             };
@@ -561,25 +561,6 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 self.backend.pause(REVEAL_POLL_INTERVAL);
             }
         }
-    }
-
-    /// Window-server frames to confirm pending reveals against. A revealed
-    /// window is on screen, so the on-screen list (about 5x cheaper than the
-    /// full one) settles every window it contains; the full list is read only
-    /// when a pending window is missing from it (another Space, ordered out),
-    /// so such windows confirm exactly as before.
-    fn reveal_frames(
-        &mut self,
-        pending: &[crate::PhysicalWindowId],
-    ) -> Option<HashMap<u32, crate::Rect>> {
-        if let Some(frames) = self.backend.onscreen_window_frames()
-            && pending
-                .iter()
-                .all(|window| frames.contains_key(&window.window_id))
-        {
-            return Some(frames);
-        }
-        self.backend.window_server_frames()
     }
 
     /// Park the window furthest back first. Hiding the front window first

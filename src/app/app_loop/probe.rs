@@ -32,6 +32,8 @@ pub(in crate::app) struct RuntimeSettingsSnapshot {
     pub(in crate::app) menu_bar_icon: MenuBarIcon,
     pub(in crate::app) labs: LabsConfig,
     pub(in crate::app) pause_on_builtin_display: bool,
+    /// A `title` or `title_contains` rule exists, so title changes matter at once.
+    pub(in crate::app) title_rules: bool,
 }
 
 impl RuntimeSettingsSnapshot {
@@ -51,6 +53,7 @@ impl RuntimeSettingsSnapshot {
             menu_bar_icon: config.menu_bar_icon(),
             labs,
             pause_on_builtin_display: config.pause_on_builtin_display(),
+            title_rules: config.matches_titles(),
         }
     }
 
@@ -432,6 +435,7 @@ mod tests {
             menu_bar_icon: MenuBarIcon::Full,
             labs: LabsConfig::default(),
             pause_on_builtin_display: false,
+            title_rules: false,
         }
     }
 }

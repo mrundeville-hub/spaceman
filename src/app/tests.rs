@@ -366,10 +366,14 @@ impl WorkspaceBackend for FakeBackend {
             .any(|window| &window.app == app)
     }
 
-    fn modal_window_candidates(&mut self) -> Option<Vec<macos::ModalWindowCandidate>> {
+    fn modal_window_candidates(
+        &mut self,
+        pids: &HashSet<i32>,
+    ) -> Option<Vec<macos::ModalWindowCandidate>> {
         Some(
             self.frames
                 .iter()
+                .filter(|(w, _)| pids.contains(&w.app.pid))
                 .filter_map(|(w, &frame)| {
                     let layer = self.window_layers.get(&w.window_id).copied().unwrap_or(0);
                     matches!(layer, 0 | 3 | 8).then(|| macos::ModalWindowCandidate {

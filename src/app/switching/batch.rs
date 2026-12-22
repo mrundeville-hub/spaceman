@@ -103,7 +103,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         if pending.is_empty() {
             return Vec::new();
         }
-        let frames = self.reveal_frames(&pending);
+        let frames = self.backend.window_server_frames_of(&pending);
         self.confirm_restored_from_frames(&pending, frames.as_ref(), outputs, true)
     }
 
@@ -119,7 +119,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         cancelled: &AtomicBool,
     ) -> Batch {
         let mut batch = Batch::default();
-        let server_frames = self.backend.window_server_frames();
+        let server_frames = self.backend.window_server_frames_of(outgoing);
         let mut plans = Vec::new();
         for window in outgoing {
             if cancelled.load(Ordering::Acquire) {

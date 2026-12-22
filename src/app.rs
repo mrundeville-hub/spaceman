@@ -110,6 +110,9 @@ use runtime::*;
 use worker::spawn_worker;
 
 pub const TICK_INTERVAL: Duration = Duration::from_millis(25);
+/// ...and this long while nothing is under way and nobody touches the Mac. Hotkeys and
+/// swipes wake the main loop themselves; each tick turns the whole UI event loop.
+const IDLE_TICK_INTERVAL: Duration = Duration::from_millis(100);
 /// Prefix on `UiAgentSnapshot::last_error` when installing a staged update fails.
 pub const UPDATE_FAILED_PREFIX: &str = "Update failed: ";
 /// Prefix on `UiAgentSnapshot::last_error` when an update was swapped in but relaunching failed.

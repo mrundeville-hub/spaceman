@@ -104,7 +104,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         if actual_parking.is_empty() {
             return Vec::new();
         }
-        let Some(candidates) = self.backend.modal_window_candidates() else {
+        let pids = actual_parking.iter().map(|w| w.app.pid).collect();
+        let Some(candidates) = self.backend.modal_window_candidates(&pids) else {
             return Vec::new();
         };
         let screen = outputs

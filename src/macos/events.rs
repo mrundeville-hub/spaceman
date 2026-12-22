@@ -48,8 +48,9 @@ const SAFETY_SWEEP_INTERVAL: Duration = Duration::from_secs(15);
 /// Each failure doubles it, up to `REGISTRATION_RETRY_MAX`.
 const REGISTRATION_RETRY_MIN: Duration = Duration::from_millis(500);
 const REGISTRATION_RETRY_MAX: Duration = Duration::from_secs(60);
-/// Title changes (terminal spinners, page loads) refresh at most this often.
-/// Titles only matter to `title` rules, which tolerate this much delay.
+/// Title changes (terminal spinners, page loads) refresh at most this often, and
+/// only for `title` rules, which tolerate this much delay. Without such a rule
+/// they wait for the next refresh something else causes.
 const TITLE_REFRESH_INTERVAL: Duration = Duration::from_millis(500);
 
 pub struct WindowEventMonitor {
@@ -88,9 +89,15 @@ impl EventInvalidation {
         self.invalidate();
     }
 
-    fn take_dirty(&self, last_title_refresh: &Cell<Option<Instant>>, now: Instant) -> bool {
+    fn take_dirty(
+        &self,
+        title_rules: bool,
+        last_title_refresh: &Cell<Option<Instant>>,
+        now: Instant,
+    ) -> bool {
         let dirty = self.dirty.swap(false, Ordering::AcqRel);
         let titles = !dirty
+            && title_rules
             && title_refresh_due(last_title_refresh.get(), now)
             && self.title_changed.swap(false, Ordering::AcqRel);
         if dirty {
@@ -176,10 +183,11 @@ impl WindowEventMonitor {
     }
 
     /// Whether windows changed since the last call. Title-only changes count
-    /// at most once per `TITLE_REFRESH_INTERVAL`; the rest stay pending.
-    pub fn take_dirty(&self) -> bool {
+    /// only with `title_rules` and at most once per `TITLE_REFRESH_INTERVAL`;
+    /// the rest stay pending.
+    pub fn take_dirty(&self, title_rules: bool) -> bool {
         self.invalidation
-            .take_dirty(&self.last_title_refresh, Instant::now())
+            .take_dirty(title_rules, &self.last_title_refresh, Instant::now())
     }
 
     pub fn take_window_created(&self) -> bool {
@@ -807,23 +815,37 @@ mod schedule_tests {
         let last = Cell::new(None);
         let start = Instant::now();
         invalidation.dirty.store(true, Ordering::Release);
-        assert!(invalidation.take_dirty(&last, start));
+        assert!(invalidation.take_dirty(true, &last, start));
         // Ten spinner frames inside one interval refresh nothing yet...
         for frame in 1..10 {
             invalidation.title_changed.store(true, Ordering::Release);
             let at = start + TITLE_REFRESH_INTERVAL * frame / 10;
-            assert!(!invalidation.take_dirty(&last, at));
+            assert!(!invalidation.take_dirty(true, &last, at));
         }
         // ...then once, and the pending change is consumed.
         let due = start + TITLE_REFRESH_INTERVAL;
-        assert!(invalidation.take_dirty(&last, due));
-        assert!(!invalidation.take_dirty(&last, due + TITLE_REFRESH_INTERVAL));
+        assert!(invalidation.take_dirty(true, &last, due));
+        assert!(!invalidation.take_dirty(true, &last, due + TITLE_REFRESH_INTERVAL));
         // A window event refreshes at once and covers pending titles.
         invalidation.title_changed.store(true, Ordering::Release);
         invalidation.dirty.store(true, Ordering::Release);
         let soon = due + Duration::from_millis(1);
-        assert!(invalidation.take_dirty(&last, soon));
-        assert!(!invalidation.take_dirty(&last, soon + TITLE_REFRESH_INTERVAL));
+        assert!(invalidation.take_dirty(true, &last, soon));
+        assert!(!invalidation.take_dirty(true, &last, soon + TITLE_REFRESH_INTERVAL));
+    }
+
+    #[test]
+    fn titles_refresh_nothing_without_a_title_rule() {
+        let invalidation = EventInvalidation::default();
+        let last = Cell::new(None);
+        let now = Instant::now();
+        invalidation.title_changed.store(true, Ordering::Release);
+        assert!(!invalidation.take_dirty(false, &last, now));
+        // A rule added meanwhile still sees the change.
+        assert!(invalidation.take_dirty(true, &last, now));
+        // Everything else refreshes at once either way.
+        invalidation.invalidate();
+        assert!(invalidation.take_dirty(false, &last, now));
     }
 
     #[test]
@@ -831,11 +853,11 @@ mod schedule_tests {
         let invalidation = EventInvalidation::default();
         let last = Cell::new(None);
         let now = Instant::now();
-        assert!(!invalidation.take_dirty(&last, now));
+        assert!(!invalidation.take_dirty(true, &last, now));
         invalidation.app_visibility_changed();
         // Not held back like a title change: the next tick refreshes.
-        assert!(invalidation.take_dirty(&last, now + Duration::from_millis(1)));
-        assert!(!invalidation.take_dirty(&last, now + Duration::from_millis(2)));
+        assert!(invalidation.take_dirty(true, &last, now + Duration::from_millis(1)));
+        assert!(!invalidation.take_dirty(true, &last, now + Duration::from_millis(2)));
     }
 
     #[test]

@@ -106,6 +106,7 @@ pub struct MainThreadAgent {
     command_tab: command_tab::CommandTab,
     swipe_scrub: bool,
     strip_swipes: bool,
+    title_rules: bool,
     /// The swipe the worker is following across a strip, and when the fingers last moved.
     strip_swipe: Option<(crate::app::strip::StripSwipe, Instant)>,
     active_scrub: Option<scrub::ActiveScrub>,
@@ -255,6 +256,7 @@ impl MainThreadAgent {
             command_tab: command_tab::CommandTab::new(settings.labs.command_tab),
             swipe_scrub: settings.labs.swipe_scrub,
             strip_swipes: settings.strip_swipes,
+            title_rules: settings.title_rules,
             strip_swipe: None,
             active_scrub: None,
             last_scrub_commit: None,
@@ -813,6 +815,7 @@ mod tests {
             command_tab: command_tab::CommandTab::new(false),
             swipe_scrub: false,
             strip_swipes: false,
+            title_rules: false,
             strip_swipe: None,
             active_scrub: None,
             last_scrub_commit: None,

@@ -112,7 +112,17 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let tiles = self.navigation_tiles(outputs);
         let mut candidates = self.empty_display_targets(outputs, &tiles);
         candidates.extend(tiles);
-        let frames = self.backend.window_server_frames().unwrap_or_default();
+        // An empty display's stand-in tile has no window.
+        let windows: Vec<_> = candidates
+            .iter()
+            .map(|tile| &tile.window)
+            .filter(|window| window.app.pid != -1)
+            .cloned()
+            .collect();
+        let frames = self
+            .backend
+            .window_server_frames_of(&windows)
+            .unwrap_or_default();
         let eligible =
             crate::navigation::bordering_accepted(&candidates, focused, direction, |window| {
                 frames.get(&window.window_id).copied()

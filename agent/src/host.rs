@@ -1,7 +1,7 @@
 //! Single-process macOS Rune host: runs Rune's AppKit event loop on the main
 //! thread alongside the native status item, updater, AppKit termination gate,
 //! a zero-polling `CFRunLoopSource` fast-path wake for global hotkeys, and a
-//! 25 ms `NSTimer` periodic pump in `NSRunLoopCommonModes`.
+//! 25 ms `NSTimer` periodic pump in `NSRunLoopCommonModes`, slowed while the Mac is idle.
 
 #![allow(unsafe_code)]
 
@@ -22,7 +22,7 @@ use objc2_app_kit::NSApplication;
 use objc2_core_foundation::{
     CFRetained, CFRunLoop, CFRunLoopSource, CFRunLoopSourceContext, kCFRunLoopCommonModes,
 };
-use objc2_foundation::{NSRunLoop, NSRunLoopCommonModes, NSTimer};
+use objc2_foundation::{NSDate, NSRunLoop, NSRunLoopCommonModes, NSTimer};
 use spaceman::app::{HostCallbacks, MainThreadAgent, PreparedAgent, TICK_INTERVAL, TickOutcome};
 
 use crate::Ui;
@@ -110,6 +110,7 @@ struct PumpState {
     window: rune::AppHandle<Ui>,
     timer: Retained<NSTimer>,
     timer_tolerance: Duration,
+    tick_interval: Duration,
     _wake: MainWake,
 }
 
@@ -398,6 +399,7 @@ fn start_main_thread() {
             window,
             timer,
             timer_tolerance,
+            tick_interval: TICK_INTERVAL,
             _wake: wake,
         });
     });
@@ -438,6 +440,13 @@ fn run_pump(fast_only: bool) {
         if tolerance != state.timer_tolerance {
             state.timer.setTolerance(tolerance.as_secs_f64());
             state.timer_tolerance = tolerance;
+        }
+        let interval = state.agent.tick_interval(tolerance);
+        // The timer repeats at `TICK_INTERVAL`; a longer wait is set anew on every tick.
+        if interval != TICK_INTERVAL || state.tick_interval != TICK_INTERVAL {
+            let next = NSDate::dateWithTimeIntervalSinceNow(interval.as_secs_f64());
+            state.timer.setFireDate(&next);
+            state.tick_interval = interval;
         }
         PumpAttempt::Ran(Some(outcome))
     });
