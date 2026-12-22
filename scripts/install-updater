@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Sets up scripts/spaceman-updater on this Mac: a detached worktree at
-# ~/.local/share/spaceman/updater for it to build in, and a LaunchAgent (anomaly.spaceman.updater)
-# that keeps it running. Run it again to pick up a new copy of the updater script.
+# Sets up scripts/spaceman-updater on this Mac: a clone at ~/.local/share/spaceman/updater for it
+# to build in (its own, since macOS keeps background jobs out of a checkout on the Desktop), and a
+# LaunchAgent (anomaly.spaceman.updater) that keeps it running. Run it again to pick up a new copy
+# of the updater script.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 wt=${SPACEMAN_UPDATER_WT:-$HOME/.local/share/spaceman/updater}
@@ -9,8 +10,8 @@ label=anomaly.spaceman.updater
 plist=$HOME/Library/LaunchAgents/$label.plist
 log=$HOME/.local/share/spaceman/updater.log
 mkdir -p "$(dirname "$log")" "$(dirname "$wt")"
-git -C "$root" fetch -q origin dev
-[ -d "$wt" ] || git -C "$root" worktree add -q --detach "$wt" origin/dev
+[ -d "$wt" ] || git clone -q "$(git -C "$root" remote get-url origin)" "$wt"
+git -C "$wt" fetch -q origin dev
 git -C "$wt" checkout -q -f --detach origin/dev
 # Treat what is installed now as current, so the first build waits for the next push.
 [ -f "$HOME/.local/share/spaceman/installed-rev" ] || git -C "$wt" rev-parse HEAD >"$HOME/.local/share/spaceman/installed-rev"

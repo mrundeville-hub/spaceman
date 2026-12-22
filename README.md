@@ -75,6 +75,11 @@ the installed app to the tip of this repository's `dev` branch:
 It lists the new commits, builds them apart from your checkout, and restarts Spaceman only once the
 new build is signed. Accessibility permission carries over.
 
+`./scripts/install-updater` does this by itself after every push to `dev`, waiting until the keyboard
+and mouse have been idle for two minutes. Its log is `~/.local/share/spaceman/updater.log`; turn it
+off with `launchctl bootout gui/$(id -u)/anomaly.spaceman.updater` and delete
+`~/Library/LaunchAgents/anomaly.spaceman.updater.plist`.
+
 ## Quickstart
 
 On a fresh install without Accessibility access, Spaceman opens its setup tour so you can grant

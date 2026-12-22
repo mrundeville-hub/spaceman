@@ -2,7 +2,7 @@
 # Keeps /Applications/Spaceman.app on the tip of dev. Every 30 s it checks origin/dev with
 # `git ls-remote`; once dev has moved and then stayed put for QUIET seconds (pushes come in
 # bursts, so one build covers them all, and a busy stretch builds anyway after MAXWAIT), it builds
-# a signed bundle in its own worktree and installs it with `install-app.sh --wait-idle`, so the
+# a signed bundle in its own clone and installs it with `install-app.sh --wait-idle`, so the
 # restart, which restores and re-tiles every window, waits until the keyboard and mouse are idle.
 # Run it from a LaunchAgent; scripts/install-updater sets that up.
 set -uo pipefail
