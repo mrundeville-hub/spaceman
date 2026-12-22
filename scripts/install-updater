@@ -1,31 +1,32 @@
 #!/usr/bin/env bash
-# Sets up scripts/spaceman-updater on this Mac: a clone at ~/.local/share/spaceman/updater for it
-# to build in (its own, since macOS keeps background jobs out of a checkout on the Desktop), and a
-# LaunchAgent (anomaly.spaceman.updater) that keeps it running. Run it again to pick up a new copy
-# of the updater script.
+# Runs scripts/update on this Mac once a day, at noon or when the Mac next wakes, and at login: a
+# LaunchAgent (anomaly.spaceman.updater) that installs once the keyboard and mouse have been idle
+# for two minutes. Nothing stays running in between. It works from a clone of its own at
+# ~/.local/share/spaceman/updater, since macOS keeps background jobs out of a checkout on the Desktop.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-wt=${SPACEMAN_UPDATER_WT:-$HOME/.local/share/spaceman/updater}
+state=$HOME/.local/share/spaceman
+clone=$state/updater
 label=anomaly.spaceman.updater
 plist=$HOME/Library/LaunchAgents/$label.plist
-log=$HOME/.local/share/spaceman/updater.log
-mkdir -p "$(dirname "$log")" "$(dirname "$wt")"
-[ -d "$wt" ] || git clone -q "$(git -C "$root" remote get-url origin)" "$wt"
-git -C "$wt" fetch -q origin dev
-git -C "$wt" checkout -q -f --detach origin/dev
-# Treat what is installed now as current, so the first build waits for the next push.
-[ -f "$HOME/.local/share/spaceman/installed-rev" ] || git -C "$wt" rev-parse HEAD >"$HOME/.local/share/spaceman/installed-rev"
+mkdir -p "$state"
+[ -d "$clone" ] || git clone -q "$(git -C "$root" remote get-url origin)" "$clone"
+git -C "$clone" fetch -q origin dev
+git -C "$clone" checkout -q -f --detach origin/dev
 cat >"$plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>$label</string>
-<key>ProgramArguments</key><array><string>$wt/scripts/spaceman-updater</string></array>
-<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
-<key>StandardOutPath</key><string>$log</string>
-<key>StandardErrorPath</key><string>$log</string>
+<key>ProgramArguments</key><array>
+<string>$clone/scripts/update</string><string>--wait-idle</string><string>120</string>
+</array>
+<key>RunAtLoad</key><true/>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>0</integer></dict>
+<key>StandardOutPath</key><string>$state/updater.log</string>
+<key>StandardErrorPath</key><string>$state/updater.log</string>
 </dict></plist>
 EOF
 launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$plist"
-echo "$label running from $wt; log at $log"
+echo "$label checks daily; log at $state/updater.log"

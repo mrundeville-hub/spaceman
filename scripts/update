@@ -2,7 +2,8 @@
 # Updates /Applications/Spaceman.app to what origin/dev holds now: fetches it, builds it in the
 # updater's own clone (scripts/install-updater), so work under way here is neither touched nor
 # installed, and swaps the app with install-app.sh. The running app stays until the build is signed.
-# The first run links the script as `spaceman-update`.
+# The first run links the script as `spaceman-update`. Arguments go to install-app.sh: the daily run
+# of scripts/install-updater passes `--wait-idle 120`.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$(realpath "$0")")/.." && pwd)
 state=$HOME/.local/share/spaceman
@@ -11,6 +12,7 @@ stamp=$state/installed-rev
 mkdir -p "$state" "$HOME/.local/bin"
 ln -sf "$root/scripts/update" "$HOME/.local/bin/spaceman-update"
 
+[ -t 1 ] || date
 [ -d "$clone" ] || git clone -q "$(git -C "$root" remote get-url origin)" "$clone"
 cd "$clone"
 git fetch -q origin dev
@@ -24,6 +26,6 @@ echo "Updating Spaceman:"
 git log --format='  %h %s' "${old:-$new~1}..$new"
 
 git checkout -q -f --detach "$new"
-scripts/install-app.sh
+scripts/install-app.sh "$@"
 echo "$new" >"$stamp"
 echo "Updated to $(git log -1 --format='%h %s' "$new")"

@@ -7,7 +7,8 @@ This file is the engineering contract for Spaceman. `README.md` and `docs/` desc
 - Agents merge their own Spaceman PRs and redeploy without asking.
 - CI's macOS checks run only on dispatch and tags; run `scripts/check` locally before merging and say so in the PR.
 - Installed builds follow `dev`: LaunchAgent `anomaly.spaceman.updater` (`scripts/install-updater`, log
-  `~/.local/share/spaceman/updater.log`) builds merged `dev` once pushes settle and installs after 2 min of input idle.
+  `~/.local/share/spaceman/updater.log`) builds `dev` once a day and installs after 2 min of input idle;
+  `scripts/update` (`spaceman-update`) does it right away.
   `scripts/dev` rebuilds and reinstalls on save.
 - Release notes live in `changelog/<version>.md` (`date`/`summary` frontmatter, then `## Major`, `## Improvements`,
   `## Fixes`). `.github/workflows/release.yml` signs, notarizes, and publishes (`.github/` requires CODEOWNERS review);
