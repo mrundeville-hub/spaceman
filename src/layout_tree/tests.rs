@@ -524,7 +524,58 @@ fn stacking_is_rejected_when_the_other_dimension_cannot_fit() {
         ..Rect::default()
     };
     let minimums = HashMap::from([(SlotId(1), (600, 450)), (SlotId(2), (600, 450))]);
-    assert!(tree.fitted(output, &minimums).is_none());
+    let dwindle = crate::config::LayoutMode::Dwindle;
+    assert!(tree.fitted(output, &minimums, dwindle).is_none());
+}
+
+#[test]
+fn columns_overlap_inside_the_display_instead_of_stacking() {
+    let output = Rect {
+        width: 1500,
+        height: 940,
+        ..Rect::default()
+    };
+    let columns = crate::config::LayoutMode::Columns;
+    let frames = |minimums: &[(u64, i32)]| {
+        let ids = (1..=minimums.len() as u64).map(SlotId);
+        let known = minimums
+            .iter()
+            .filter(|(_, width)| *width > 0)
+            .map(|&(id, width)| (SlotId(id), (width, 0)))
+            .collect();
+        LayoutTree::flat(Axis::Horizontal, ids)
+            .fitted(output, &known, columns)
+            .unwrap()
+            .placements(output)
+            .into_iter()
+            .map(|(_, frame)| (frame.x, frame.width, frame.height))
+            .collect::<Vec<_>>()
+    };
+    // Room for both minimums: ordinary weights.
+    assert_eq!(
+        frames(&[(1, 900), (2, 0)]),
+        [(0, 900, 940), (900, 600, 940)]
+    );
+    // No room: the last window still ends at the display's edge.
+    assert_eq!(
+        frames(&[(1, 900), (2, 850)]),
+        [(0, 650, 940), (650, 850, 940)]
+    );
+    // A window with no known minimum keeps half an even share.
+    assert_eq!(
+        frames(&[(1, 1000), (2, 0), (3, 900)]),
+        [(0, 350, 940), (350, 250, 940), (600, 900, 940)]
+    );
+}
+
+#[test]
+fn a_dropped_stack_in_columns_ends_with_its_second_last_tile() {
+    let mut tree = LayoutTree::flat(Axis::Horizontal, [SlotId(1), SlotId(2)]);
+    assert!(tree.create_implicit_split(SlotId(2), Direction::Down));
+    assert_eq!(tree.root_axis(), Axis::Vertical);
+    tree.sync(tree.root_axis(), &[bound_slot(1)]);
+    tree.sync(tree.root_axis(), &[bound_slot(1), bound_slot(3)]);
+    assert_eq!(tree.root_axis(), Axis::Horizontal);
 }
 
 fn bound_slot(id: u64) -> crate::Slot {

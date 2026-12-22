@@ -6,6 +6,7 @@
 
 use super::super::commands::{CommandOrigin, rect_center};
 use super::super::*;
+use crate::workspace::DeckMode;
 
 pub(in crate::app) enum FocusDestination {
     Window(crate::PhysicalWindowId),
@@ -308,15 +309,18 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// Fullscreen Layout tiles share one frame, so spatial navigation cannot
     /// tell them apart. Left/up and right/down instead step backward and
     /// forward through the stable tile order, without wrapping, so the ends of
-    /// the stack still lead to the adjacent display.
+    /// the stack still lead to the adjacent display. A strip's columns step left
+    /// and right the same way, through the ones out of view.
     fn stacked_target(
         &self,
         workspace: WorkspaceId,
         focused: &crate::PhysicalWindowId,
         direction: Direction,
     ) -> Option<crate::PhysicalWindowId> {
-        if !self.workspaces.deck(workspace).is_monocle() {
-            return None;
+        match self.workspaces.deck(workspace) {
+            DeckMode::Split => return None,
+            DeckMode::Strip => return self.neighbor_column(workspace, focused, direction),
+            DeckMode::Monocle => {}
         }
         let windows = self.workspaces.engine(workspace).bound_windows();
         let index = windows.iter().position(|window| window == focused)?;

@@ -12,6 +12,16 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
     ) -> Result<CycleStatus, WorkerError> {
+        let step = |engine: &mut crate::Engine, slot, settings: &Settings| {
+            let current = engine
+                .column_width(slot)
+                .unwrap_or_else(|| crate::strip::default_width(settings));
+            let next = crate::strip::step_width(current, direction == ResizeDirection::Grow);
+            engine.set_column_width(slot, Some(next));
+        };
+        if let Some(resized) = self.edit_columns(&outputs, cancelled, step) {
+            return resized;
+        }
         let mut start = None;
         let mut written = None;
         let mut rounds = super::super::minimums::learning_rounds(0);
@@ -57,6 +67,16 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
     ) -> Result<CycleStatus, WorkerError> {
+        // A column keeps its width as a share of the display, to the whole percent.
+        let set = |engine: &mut crate::Engine, slot, settings: &Settings| {
+            let percent = crate::strip::percent_of(points, settings);
+            engine.set_column_width(slot, Some(percent));
+        };
+        if axis == crate::Axis::Horizontal
+            && let Some(resized) = self.edit_columns(&outputs, cancelled, set)
+        {
+            return resized;
+        }
         let mut written = None;
         let mut rounds = super::super::minimums::learning_rounds(0);
         let mut round = 0;
@@ -92,6 +112,14 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         outputs: macos::DisplayOutputs,
         cancelled: &AtomicBool,
     ) -> Result<CycleStatus, WorkerError> {
+        let reset = |engine: &mut crate::Engine, _, _: &Settings| {
+            for slot in engine.layout().slots() {
+                engine.set_column_width(slot, None);
+            }
+        };
+        if let Some(balanced) = self.edit_columns(&outputs, cancelled, reset) {
+            return balanced;
+        }
         self.edit_focused_split(
             "balancing",
             outputs,

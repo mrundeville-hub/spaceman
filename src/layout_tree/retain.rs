@@ -21,6 +21,14 @@ pub(super) fn retain_root(
             let old_len = children.len();
             let mut surviving = retain_children(children, retained, output, axis, reorient);
             let shrank = surviving.len() < old_len;
+            // In Columns a stack ends with its second-last tile, so the next
+            // window opens as a column again. A direction chosen for a lone
+            // tile or an empty workspace stays (#402).
+            let axis = if !reorient && old_len > 1 && surviving.len() < 2 {
+                Axis::Horizontal
+            } else {
+                axis
+            };
             match surviving.len() {
                 0 => Node::Split {
                     axis,
@@ -307,7 +315,7 @@ impl super::LayoutTree {
                     anchor = Some(self.insert_dwindle(id, anchor, output, shown));
                     shown = None;
                 }
-                crate::config::LayoutMode::Columns => {
+                crate::config::LayoutMode::Columns | crate::config::LayoutMode::Scrolling => {
                     if let Some(previous) = anchor
                         && super::insert_sibling(&mut self.root, previous, id)
                     {

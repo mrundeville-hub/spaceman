@@ -25,6 +25,8 @@ const ULTRAWIDE: Rect = Rect {
 };
 const DISPLAY_WIDTH: f32 = 300.0;
 const ULTRAWIDE_WIDTH: f32 = 196.0;
+/// The three displays' widths while the built-in one shows its own lone window.
+const TRIO_WIDTHS: [f32; 3] = [200.0, 124.0, 160.0];
 /// The bezel round the glass, and the corner radii of each.
 const BEZEL: f32 = 3.0;
 const BEZEL_RADIUS: f32 = 9.0;
@@ -36,7 +38,8 @@ const LIGHT: f32 = 3.5;
 const SETTLE: Spring = Spring::new(0.22, 0.0);
 
 /// Three tiles as the engine places them for `layout`: left half + two stacked on the right
-/// for Dwindle, or three equal columns for Columns.
+/// for Dwindle, or three equal columns for Columns. For Scrolling, half-width columns midway
+/// between two stops, so the outer ones run off the display.
 pub(super) fn three_tiles(layout: LayoutMode, spacing: Spacing, display: Rect) -> Vec<Rect> {
     let usable = spacing.usable(display);
     let canvas = spacing.canvas(usable);
@@ -82,6 +85,16 @@ pub(super) fn three_tiles(layout: LayoutMode, spacing: Spacing, display: Rect) -
                 },
             ]
         }
+        LayoutMode::Scrolling => {
+            let step = (usable.width + spacing.inner) / 2;
+            return (0..3)
+                .map(|column| Rect {
+                    x: usable.x + column * step - step / 2,
+                    width: step - spacing.inner,
+                    ..usable
+                })
+                .collect();
+        }
     };
     spacing
         .place(usable, cells.into_iter().map(|cell| ((), cell)).collect())
@@ -91,8 +104,14 @@ pub(super) fn three_tiles(layout: LayoutMode, spacing: Spacing, display: Rect) -
 }
 
 /// The preview card: the three-window display, joined by an ultrawide holding one capped window
-/// while a single-window width or height is set.
+/// while a single-window width or height is set, and by a built-in display while it has its own.
 pub(super) fn card(p: Paint, layout: LayoutMode, spacing: Spacing) -> El {
+    let builtin = spacing.single_window_width_builtin > 0;
+    let [split_width, builtin_width, wide_width] = if builtin {
+        TRIO_WIDTHS
+    } else {
+        [DISPLAY_WIDTH, 0.0, ULTRAWIDE_WIDTH]
+    };
     let mut displays = row()
         .key("displays")
         .gap(28.0)
@@ -103,17 +122,35 @@ pub(super) fn card(p: Paint, layout: LayoutMode, spacing: Spacing) -> El {
             "split",
             "Three windows",
             DISPLAY,
-            DISPLAY_WIDTH,
+            split_width,
             &three_tiles(layout, spacing, DISPLAY),
         ));
-    if spacing.single_window_max_width > 0 || spacing.single_window_max_height > 0 {
+    let lone = |screen: Rect, builtin: bool| {
+        spacing
+            .on_display(screen, builtin)
+            .single(spacing.usable(screen))
+    };
+    if builtin {
+        displays = displays.child(display(
+            p,
+            "builtin",
+            "One window on the built-in display",
+            DISPLAY,
+            builtin_width,
+            &[lone(DISPLAY, true)],
+        ));
+    }
+    if spacing.single_window_max_width > 0
+        || spacing.single_window_max_height > 0
+        || spacing.single_window_width_external > 0
+    {
         displays = displays.child(display(
             p,
             "single",
             "One window on an ultrawide display",
             ULTRAWIDE,
-            ULTRAWIDE_WIDTH,
-            &[spacing.single(spacing.usable(ULTRAWIDE))],
+            wide_width,
+            &[lone(ULTRAWIDE, false)],
         ));
     }
     controls::surface(p, col().key("preview").py(24.0).px(16.0).items_center())

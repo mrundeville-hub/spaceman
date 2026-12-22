@@ -150,9 +150,14 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             reported_focused_before.clone()
         };
         let switch_started = self.backend.now();
-        let mut outgoing = self.workspaces.windows(previous);
+        if self.workspaces.deck(workspace).is_strip()
+            && let Some(focused) = &focused_before
+        {
+            self.workspaces.remember_focus(workspace, focused);
+        }
+        let mut outgoing = self.switched_windows(previous, output);
         self.order_back_to_front(&mut outgoing, |window| window.window_id);
-        let mut incoming = self.workspaces.windows(workspace);
+        let mut incoming = self.switched_windows(workspace, output);
         log_event!(
             "switch: workspace {} -> {} (outgoing {}, incoming {})",
             previous,
@@ -774,6 +779,19 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         Ok(status)
     }
 
+    /// The workspace on the display at `point`.
+    pub(super) fn shown_under(
+        &self,
+        point: (i32, i32),
+        outputs: &macos::DisplayOutputs,
+    ) -> Option<WorkspaceId> {
+        let display_id = &outputs.display_for_point(point).id;
+        self.visible_workspaces(outputs)
+            .into_iter()
+            .find(|resolved| resolved.display_id == *display_id)
+            .map(|resolved| resolved.workspace)
+    }
+
     /// Left goes to the next workspace in the display's menu section, right to
     /// the previous one. Nothing happens past either end, while
     /// `settings.trackpad_swipe` is off, or for a finger count other than
@@ -789,13 +807,14 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         if !self.config.trackpad_swipe() || fingers != self.config.swipe_fingers() {
             return Ok(self.status(0, &outputs));
         }
-        let display_id = outputs.display_for_point(point).id.clone();
-        let current = self
-            .visible_workspaces(&outputs)
-            .into_iter()
-            .find(|resolved| resolved.display_id == display_id)
-            .map(|resolved| resolved.workspace);
-        let listed = self.listed_workspaces(&display_id, current, &outputs);
+        let current = self.shown_under(point, &outputs);
+        if let Some(column) = current.and_then(|shown| self.swiped_column(shown, swipe)) {
+            let origin = self.current_focus();
+            self.focus_tile(origin, &column, &outputs, CommandOrigin::Passive)?;
+            return Ok(self.status(0, &outputs));
+        }
+        let display_id = &outputs.display_for_point(point).id;
+        let listed = self.listed_workspaces(display_id, current, &outputs);
         let target = listed
             .iter()
             .position(|workspace| Some(*workspace) == current)

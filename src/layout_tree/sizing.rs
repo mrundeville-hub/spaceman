@@ -457,7 +457,7 @@ fn nearest_split_on(
         .or_else(|| (*split_axis == axis && children.len() > 1).then_some((path, index)))
 }
 
-fn pixel_weight(extent: i32) -> u32 {
+pub(super) fn pixel_weight(extent: i32) -> u32 {
     u32::try_from(extent).unwrap_or(1).max(1)
 }
 

@@ -34,8 +34,13 @@ impl DisplayWatch {
 impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// How tiles fill `output`: its frame with the configured gaps, padding, width cap and layout.
     pub(super) fn layout_settings(&self, output: crate::Rect) -> Settings {
+        let builtin = self
+            .displays
+            .known
+            .as_ref()
+            .is_some_and(|known| known.is_builtin(output));
         Settings::for_output(output)
-            .spaced(self.config.spacing())
+            .spaced(self.config.spacing().on_display(output, builtin))
             .with_layout(self.config.layout())
     }
 
@@ -417,6 +422,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 else {
                     continue;
                 };
+                if frame.approximately_equals(placement.frame, settings.frame_tolerance) {
+                    // A strip's column cut by the edge of its display.
+                    continue;
+                }
                 if self.window_frame_is_transient(window, frame, &displays) {
                     continue;
                 }

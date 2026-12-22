@@ -111,6 +111,8 @@ pub struct Workspaces {
     last_focused: [Option<crate::SlotId>; WorkspaceId::TOTAL_SLOTS],
     last_focused_float: [Option<PhysicalWindowId>; WorkspaceId::TOTAL_SLOTS],
     decks: [DeckMode; WorkspaceId::TOTAL_SLOTS],
+    /// `layout = "scrolling"`: every workspace not in Fullscreen Layout is a strip.
+    scrolling: bool,
     per_display: bool,
 }
 
@@ -134,6 +136,7 @@ impl Default for Workspaces {
             last_focused: std::array::from_fn(|_| None),
             last_focused_float: std::array::from_fn(|_| None),
             decks: [DeckMode::Split; WorkspaceId::TOTAL_SLOTS],
+            scrolling: false,
             per_display: false,
         }
     }
@@ -198,9 +201,7 @@ impl Workspaces {
                 .take(workspace_count)
                 .map(|engine| {
                     let slots = engine.model().workspace.slots.iter();
-                    slots
-                        .map(|slot| SavedSlot::new(slot, engine.layout()))
-                        .collect()
+                    slots.map(|slot| SavedSlot::new(slot, engine)).collect()
                 })
                 .collect(),
             floating: sorted(
@@ -235,13 +236,7 @@ impl Workspaces {
         for (index, saved) in slots.into_iter().take(WorkspaceId::COUNT).enumerate() {
             let workspace = WorkspaceId::from_index(index);
             for saved in &saved {
-                let mut slot = saved.slot();
-                if let crate::BindingState::Unresolved { since, .. } = &mut slot.binding {
-                    // Reconciliation cycles are process-local, so restart the
-                    // bounded settling window when restoring persisted state.
-                    *since = 0;
-                }
-                self.engine_mut(workspace).insert_slot(slot);
+                saved.restore_into(self.engine_mut(workspace));
             }
             let layout = layouts.get(index).cloned().unwrap_or_else(|| {
                 crate::layout_tree::LayoutTree::weighted_flat(
@@ -430,7 +425,9 @@ impl Workspaces {
             return None;
         }
         let anchor = match mode {
-            crate::config::LayoutMode::Dwindle => self.last_focused[target_index],
+            crate::config::LayoutMode::Dwindle | crate::config::LayoutMode::Scrolling => {
+                self.last_focused[target_index]
+            }
             crate::config::LayoutMode::Columns => None,
         };
         let (source_engine, target_engine) = if source_index < target_index {
@@ -684,14 +681,21 @@ impl Workspaces {
 
     /// How the workspace shows its tiles.
     pub(crate) fn deck(&self, workspace: WorkspaceId) -> DeckMode {
-        self.decks[workspace.index()]
+        match self.decks[workspace.index()] {
+            DeckMode::Split if self.scrolling => DeckMode::Strip,
+            deck => deck,
+        }
+    }
+
+    pub(crate) const fn set_scrolling(&mut self, scrolling: bool) {
+        self.scrolling = scrolling;
     }
 
     /// An empty workspace always shows its (nonexistent) tiles split, so the
     /// next window to arrive starts in the ordinary layout.
     pub(crate) fn set_deck(&mut self, workspace: WorkspaceId, deck: DeckMode) {
         let empty = self.engine(workspace).model().workspace.slots.is_empty();
-        self.decks[workspace.index()] = if empty { DeckMode::Split } else { deck };
+        self.decks[workspace.index()] = DeckMode::from_fullscreen(deck.is_monocle() && !empty);
     }
 
     pub(crate) fn prune_intents(&mut self, workspace: WorkspaceId) {

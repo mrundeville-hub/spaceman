@@ -96,6 +96,10 @@ pub(crate) struct SettingsDoc {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub single_window_max_height: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub single_window_width_builtin: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub single_window_width_external: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace_order: Option<Vec<WorkspaceId>>,
     #[serde(default, skip_serializing_if = "GapsDoc::is_empty")]
     pub gaps: GapsDoc,
@@ -148,6 +152,8 @@ impl SettingsDoc {
             && self.float_new_windows.is_none()
             && self.single_window_max_width.is_none()
             && self.single_window_max_height.is_none()
+            && self.single_window_width_builtin.is_none()
+            && self.single_window_width_external.is_none()
             && self.workspace_order.is_none()
             && self.gaps.is_empty()
     }
@@ -161,6 +167,8 @@ impl SettingsDoc {
             SpacingKey::Right => &mut self.gaps.right,
             SpacingKey::SingleWindowMaxWidth => &mut self.single_window_max_width,
             SpacingKey::SingleWindowMaxHeight => &mut self.single_window_max_height,
+            SpacingKey::SingleWindowWidthBuiltin => &mut self.single_window_width_builtin,
+            SpacingKey::SingleWindowWidthExternal => &mut self.single_window_width_external,
         }
     }
 
@@ -192,6 +200,8 @@ impl SettingsDoc {
                 SpacingKey::Right => self.gaps.right,
                 SpacingKey::SingleWindowMaxWidth => self.single_window_max_width,
                 SpacingKey::SingleWindowMaxHeight => self.single_window_max_height,
+                SpacingKey::SingleWindowWidthBuiltin => self.single_window_width_builtin,
+                SpacingKey::SingleWindowWidthExternal => self.single_window_width_external,
             };
             let value = match raw {
                 Some(value) => i32::try_from(value).unwrap_or(0),
@@ -212,6 +222,8 @@ impl SettingsDoc {
             SpacingKey::Right => self.gaps.right.is_some(),
             SpacingKey::SingleWindowMaxWidth => self.single_window_max_width.is_some(),
             SpacingKey::SingleWindowMaxHeight => self.single_window_max_height.is_some(),
+            SpacingKey::SingleWindowWidthBuiltin => self.single_window_width_builtin.is_some(),
+            SpacingKey::SingleWindowWidthExternal => self.single_window_width_external.is_some(),
         }
     }
 
@@ -331,6 +343,8 @@ pub(crate) struct EffectiveSettings {
     pub float_new_windows: bool,
     pub single_window_max_width: i32,
     pub single_window_max_height: i32,
+    pub single_window_width_builtin: i32,
+    pub single_window_width_external: i32,
     pub workspace_order: Vec<WorkspaceId>,
     pub gaps: EffectiveGaps,
 }
@@ -454,6 +468,8 @@ impl ConfigDoc {
             float_new_windows: self.settings.effective_float_new_windows(),
             single_window_max_width: spacing.single_window_max_width,
             single_window_max_height: spacing.single_window_max_height,
+            single_window_width_builtin: spacing.single_window_width_builtin,
+            single_window_width_external: spacing.single_window_width_external,
             workspace_order: self.settings.workspace_order.clone().unwrap_or_default(),
             gaps: EffectiveGaps {
                 inner: spacing.inner,

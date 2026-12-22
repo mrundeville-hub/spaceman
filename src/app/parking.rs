@@ -108,6 +108,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         server_frames: &HashMap<u32, crate::Rect>,
     ) -> Option<WorkspaceId> {
         let original = self.parked.get(&window.id).copied()?;
+        if self.is_shown_column(&window.id) {
+            // At home already: it shows once focus scrolls to it, and is parked again if not.
+            return None;
+        }
         if self.parked.awaits_display(&window.id)
             || self.parked.settling(&window.id, self.backend.now())
         {
@@ -197,7 +201,16 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     ) -> Option<WorkspaceId> {
         let visible_workspaces: HashSet<_> =
             visible.iter().map(|resolved| resolved.workspace).collect();
-        let inactive = self.workspaces.inactive_windows_except(&visible_workspaces);
+        let mut inactive = self.workspaces.inactive_windows_except(&visible_workspaces);
+        for resolved in visible {
+            let hidden = self.hidden_columns(resolved.workspace, resolved.output);
+            inactive.extend(
+                hidden
+                    .into_iter()
+                    .filter(|window| self.parked.contains_key(window))
+                    .map(|window| (resolved.workspace, window)),
+            );
+        }
         let displays = outputs.frames().collect::<Vec<_>>();
         let screens = outputs.screens();
         let frontmost = self.backend.frontmost_application();

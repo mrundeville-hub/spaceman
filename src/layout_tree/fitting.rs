@@ -2,20 +2,31 @@
 //! Never write these temporary groupings to workspace state.
 use std::collections::HashMap;
 
-use super::{Child, LayoutTree, Node, extent, sizing::required_extent};
-use crate::{Axis, Rect, SlotId};
+use super::{
+    Child, LayoutTree, Node, extent,
+    sizing::{pixel_weight, required_extent},
+};
+use crate::{Axis, Rect, SlotId, config::LayoutMode};
 
 impl LayoutTree {
+    /// Only Dwindle may stack tiles that do not fit side by side. Columns stay
+    /// columns, so theirs overlap instead.
     pub(crate) fn fitted(
         &self,
         output: Rect,
         minimums: &HashMap<SlotId, (i32, i32)>,
+        mode: LayoutMode,
     ) -> Option<Self> {
         if minimums.is_empty() {
             return None;
         }
         let mut candidate = self.clone();
-        group_if_needed(&mut candidate.root, output, minimums);
+        match mode {
+            LayoutMode::Dwindle => group_if_needed(&mut candidate.root, output, minimums),
+            LayoutMode::Columns | LayoutMode::Scrolling => {
+                overlap_if_needed(&mut candidate.root, output, minimums)
+            }
+        }
         candidate.fit_minimums(output, minimums);
         (candidate != *self).then_some(candidate)
     }
@@ -50,6 +61,41 @@ fn same_shape(left: &Node, right: &Node) -> bool {
                     .all(|(left, right)| same_shape(&left.node, &right.node))
         }
         _ => false,
+    }
+}
+
+/// Share a shortage no split of `output` can cover: the last tile keeps its
+/// minimum, so its window ends at the display's edge instead of past it, and the
+/// others overlap in proportion to theirs. No tile drops below half an even share.
+fn overlap_if_needed(node: &mut Node, output: Rect, minimums: &HashMap<SlotId, (i32, i32)>) {
+    let Node::Split { children, axis, .. } = node else {
+        return;
+    };
+    let total = extent(output, *axis);
+    let required: Vec<_> = children
+        .iter()
+        .map(|child| required_extent(&child.node, *axis, minimums))
+        .collect();
+    let [others @ .., last] = required.as_slice() else {
+        return;
+    };
+    if others.is_empty() || required.iter().sum::<i32>() <= total {
+        return;
+    }
+    let count = required.len() as i32;
+    let floor = total / (2 * count);
+    let last = (*last).clamp(floor, total - floor * (count - 1));
+    let spare = i64::from(total - last - floor * (count - 1));
+    let wanted: Vec<_> = others
+        .iter()
+        .map(|&r| i64::from((r - floor).max(0)))
+        .collect();
+    let all_wanted = wanted.iter().sum::<i64>().max(1);
+    for (child, wanted) in children.iter_mut().zip(wanted) {
+        child.weight = pixel_weight(floor + (spare * wanted / all_wanted) as i32);
+    }
+    if let Some(child) = children.last_mut() {
+        child.weight = pixel_weight(last);
     }
 }
 

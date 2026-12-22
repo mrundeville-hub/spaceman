@@ -100,7 +100,8 @@ impl SettingKey {
                      trackpad_swipe_fingers, trackpad_swipe_threshold, \
                      trackpad_swipe_suppress_scroll, menu_bar_icon, pause_on_builtin_display, \
                      per_display_workspaces, float_new_windows, gaps.inner, gaps.outer, gaps.top, gaps.bottom, \
-                     gaps.left, gaps.right, single_window_max_width, single_window_max_height"
+                     gaps.left, gaps.right, single_window_max_width, single_window_max_height, \
+                     single_window_width_builtin, single_window_width_external"
                 )
             }),
         }
@@ -436,7 +437,7 @@ impl SettingValue {
                 .map(Self::Layout)
                 .ok_or_else(|| {
                     format!(
-                        "invalid value for layout: expected 'dwindle' or 'columns', got {raw_value:?}"
+                        "invalid value for layout: expected 'dwindle', 'columns', or 'scrolling', got {raw_value:?}"
                     )
                 }),
             SettingKey::UpdateChannel => UpdateChannel::parse(raw_value)

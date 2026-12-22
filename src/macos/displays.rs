@@ -85,6 +85,8 @@ pub struct DisplayOutputs {
     /// `with_bounds`. `None` when constructed from usable frames alone.
     bounds: Option<Vec<Rect>>,
     main_index: usize,
+    /// The laptop's own panel, when it is on.
+    builtin_index: Option<usize>,
 }
 
 impl DisplayOutputs {
@@ -96,7 +98,22 @@ impl DisplayOutputs {
             displays,
             bounds: None,
             main_index,
+            builtin_index: None,
         })
+    }
+
+    #[must_use]
+    pub const fn with_builtin(mut self, index: Option<usize>) -> Self {
+        self.builtin_index = index;
+        self
+    }
+
+    /// Whether `frame` is the built-in display's.
+    #[must_use]
+    pub fn is_builtin(&self, frame: Rect) -> bool {
+        self.builtin_index
+            .and_then(|index| self.displays.get(index))
+            .is_some_and(|display| display.frame == frame)
     }
 
     pub fn with_bounds(
@@ -315,11 +332,15 @@ pub fn outputs() -> Result<DisplayOutputs, SnapshotError> {
             primary_screen_height(&screens).ok_or(SnapshotError::MainScreenUnavailable)?;
         let mut displays = Vec::with_capacity(screens.count());
         let mut bounds = Vec::with_capacity(screens.count());
+        let mut builtin = None;
         for index in 0..screens.count() {
             let screen = screens.objectAtIndex(index);
             let frame = screen.frame();
             let display_id =
                 screen_display_id(&screen).ok_or(SnapshotError::MainScreenUnavailable)?;
+            if is_builtin(display_id) {
+                builtin = Some(index);
+            }
             displays.push(DisplayOutput {
                 id: display_uuid(display_id).unwrap_or_else(|| display_id.to_string()),
                 name: screen.localizedName().to_string(),
@@ -328,7 +349,7 @@ pub fn outputs() -> Result<DisplayOutputs, SnapshotError> {
             });
             bounds.push(screen_rect(frame, primary_height));
         }
-        DisplayOutputs::with_bounds(displays, bounds)
+        Ok(DisplayOutputs::with_bounds(displays, bounds)?.with_builtin(builtin))
     })
 }
 
@@ -384,12 +405,14 @@ const fn menu_bar_strip(full: Rect, visible: Rect) -> Option<Rect> {
 #[must_use]
 pub fn display_topology() -> Option<DisplayTopology> {
     let displays = online_displays().filter(|displays| !displays.is_empty())?;
-    let flags = displays.iter().map(|&display_id| {
-        // SAFETY: `CGDisplayIsBuiltin` queries Core Graphics display metadata for a display ID
-        // and returns a `boolean_t` (0 = false, non-zero = true) without taking pointers.
-        unsafe { CGDisplayIsBuiltin(display_id) != 0 }
-    });
+    let flags = displays.iter().map(|&display_id| is_builtin(display_id));
     Some(DisplayTopology::from_builtin_flags(flags))
+}
+
+fn is_builtin(display_id: u32) -> bool {
+    // SAFETY: `CGDisplayIsBuiltin` queries Core Graphics display metadata for a display ID
+    // and returns a `boolean_t` (0 = false, non-zero = true) without taking pointers.
+    unsafe { CGDisplayIsBuiltin(display_id) != 0 }
 }
 
 /// Whether no online display is awake: the lid is closed with no external display, or every

@@ -338,9 +338,10 @@ fn to_json(value: impl Serialize) -> Result<String, String> {
 
 /// The probes tile like the agent: with `config.toml`'s spacing, or none when it can't be read.
 #[cfg(target_os = "macos")]
-fn configured_spacing() -> spaceman::spacing::Spacing {
+fn configured_spacing(output: spaceman::Rect) -> spaceman::spacing::Spacing {
+    let builtin = spaceman::macos::outputs().is_ok_and(|outputs| outputs.is_builtin(output));
     spaceman::config::Config::load()
-        .map(|config| config.spacing())
+        .map(|config| config.spacing().on_display(output, builtin))
         .unwrap_or_default()
 }
 
@@ -355,9 +356,8 @@ fn configured_layout() -> spaceman::config::LayoutMode {
 fn run_retile(should_apply: bool) -> Result<SnapshotOutput, String> {
     let (observation, settings) =
         spaceman::macos::snapshot(1).map_err(|error| error.to_string())?;
-    let settings = settings
-        .spaced(configured_spacing())
-        .with_layout(configured_layout());
+    let spacing = configured_spacing(settings.output);
+    let settings = settings.spaced(spacing).with_layout(configured_layout());
     if should_apply
         && observation
             .applications
@@ -405,7 +405,7 @@ fn run_watch(
             (None, _) => spaceman::macos::snapshot(ticket.cycle),
         }
         .map_err(|error| error.to_string())?;
-        settings.spacing = configured_spacing();
+        settings.spacing = configured_spacing(settings.output);
         settings.layout = configured_layout();
         if let Some(initial_window_id) = initial_window_id {
             let active_scope = match &mut scope {
@@ -450,7 +450,6 @@ fn run_persistent(should_apply: bool) -> Result<String, String> {
 
     let mut engine = Engine::default();
     let mut known_apps = HashMap::new();
-    let spacing = configured_spacing();
     let layout = configured_layout();
     let mut output = io::BufWriter::new(io::stdout().lock());
     let mut completed_cycles = 0_u64;
@@ -484,7 +483,7 @@ fn run_persistent(should_apply: bool) -> Result<String, String> {
             break;
         }
         spaceman::live::add_absent_applications(&mut observation, &mut known_apps);
-        settings.spacing = spacing;
+        settings.spacing = configured_spacing(settings.output);
         settings.layout = layout;
         let reconciliation = engine
             .accept(ticket, &observation, &settings)

@@ -60,6 +60,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 .engine_mut(workspace)
                 .remember_insertion_focus(target);
         }
+        self.scroll_to(target);
         true
     }
 

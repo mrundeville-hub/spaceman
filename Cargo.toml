@@ -11,7 +11,7 @@ default-run = "spaceman"
 
 [features]
 default = []
-# Unwired interactive motion foundation (motion, display_link, presenter).
+# Unwired display-link timing (display_link).
 motion = []
 
 [build-dependencies]
@@ -40,6 +40,7 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "objc2-core-foundation",
   "objc2-core-graphics",
   "objc2-quartz-core",
+  "NSAccessibility",
   "NSApplication",
   "NSAttributedString",
   "NSBezierPath",

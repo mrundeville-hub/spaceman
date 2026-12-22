@@ -72,7 +72,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let home_windows = self.workspaces.windows(workspace);
         let mut live = Vec::with_capacity(home_windows.len());
         for window in home_windows {
-            if self.parked.contains_key(&window) {
+            if self.parked.contains_key(&window) && !self.is_shown_column(&window) {
                 continue;
             }
             let visible_or_active = onscreen

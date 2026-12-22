@@ -1,8 +1,7 @@
 //! How a workspace shows its tiles on its display.
 
 /// How a workspace arranges its tiles on screen. The split tree is the same in
-/// every mode; a mode only decides how its tiles are projected onto the display,
-/// so Strip and Accordion modes slot in as further variants.
+/// every mode; a mode only decides how its tiles are projected onto the display.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum DeckMode {
     /// Tiles share the display along the split tree.
@@ -11,6 +10,9 @@ pub(crate) enum DeckMode {
     /// Fullscreen Layout: every tile fills the display and the focused one is
     /// in front.
     Monocle,
+    /// `layout = "scrolling"`: tiles are columns of a strip wider than the display.
+    /// Never stored: [`super::Workspaces::deck`] reads it from the config.
+    Strip,
 }
 
 impl DeckMode {
@@ -22,24 +24,19 @@ impl DeckMode {
         matches!(self, Self::Monocle)
     }
 
+    pub(crate) const fn is_split(self) -> bool {
+        matches!(self, Self::Split)
+    }
+
+    pub(crate) const fn is_strip(self) -> bool {
+        matches!(self, Self::Strip)
+    }
+
     #[must_use]
     pub(crate) const fn toggled(self) -> Self {
         match self {
-            Self::Split => Self::Monocle,
+            Self::Split | Self::Strip => Self::Monocle,
             Self::Monocle => Self::Split,
-        }
-    }
-
-    /// Project the split tree's placements onto the display: each tile's frame
-    /// in this mode, given the single-tile frame `whole`.
-    pub(crate) fn place(self, placements: &mut [crate::Placement], whole: crate::Rect) {
-        match self {
-            Self::Split => {}
-            Self::Monocle => {
-                for placement in placements {
-                    placement.frame = whole;
-                }
-            }
         }
     }
 
@@ -50,6 +47,9 @@ impl DeckMode {
             Self::Split => Ok(()),
             Self::Monocle => Err(format!(
                 "Exit Fullscreen Layout before {verb} the split layout"
+            )),
+            Self::Strip => Err(format!(
+                "The scrolling layout is one row of columns: {verb} it this way does nothing"
             )),
         }
     }

@@ -169,7 +169,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
 
     /// Record every plan's recovery frame and persist them in one write. On
     /// failure memory rolls back and the first window is named.
-    fn record_recoveries(&mut self, plans: &[ParkPlan]) -> Result<(), crate::PhysicalWindowId> {
+    pub(in crate::app) fn record_recoveries(
+        &mut self,
+        plans: &[ParkPlan],
+    ) -> Result<(), crate::PhysicalWindowId> {
         let mut previous = Vec::new();
         for plan in plans {
             if self.parked.get(&plan.window) == Some(&plan.recovery) {

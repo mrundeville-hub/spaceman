@@ -92,17 +92,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let left_fullscreen_after_press = pressed_at
             .zip(self.fullscreen_left_at.get(&source))
             .is_some_and(|(pressed, left)| pressed <= *left);
-        let source_is_monocle = self.workspaces.deck(source).is_monocle();
+        let source_has_split = self.workspaces.deck(source).is_split();
         let started_in_fullscreen =
-            source_is_monocle || gesture_started_fullscreen || left_fullscreen_after_press;
-        let cross_display_from_monocle = source_is_monocle
+            !source_has_split || gesture_started_fullscreen || left_fullscreen_after_press;
+        let crosses_displays = !source_has_split
             && self
                 .shown_at(point, &outputs)
                 .is_some_and(|target| target != source);
-        if (source_is_monocle && !cross_display_from_monocle)
-            || (!source_is_monocle && started_in_fullscreen)
-        {
-            // Same-display Fullscreen Layout ignores pointer drags, and leaving
+        if (!source_has_split && !crosses_displays) || (source_has_split && started_in_fullscreen) {
+            // Same-display Fullscreen Layout and strips preview no drop, and leaving
             // Fullscreen mid-drag never commits an accidental drop (#392, #619).
             let (merged_bounds, mut failed) = self
                 .take_fullscreen_drag_state(&window, source, bounds, preview, &outputs, cancelled);
@@ -123,6 +121,18 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 return Ok(self.status(failed, &outputs));
             }
             self.forget_readback(source, &window);
+            if self.workspaces.deck(source).is_strip()
+                && let Some(column) = self.navigation_tiles(&outputs).iter().find(|tile| {
+                    tile.workspace == source
+                        && tile.window != window
+                        && tile.frame.contains(point.0, point.1)
+                })
+            {
+                // Dropped on another column, it changes places with it.
+                self.workspaces
+                    .engine_mut(source)
+                    .swap_windows(&window, &column.window);
+            }
             // A tile let go a point or two from its frame is still inside the
             // write tolerance, so restore it exactly (#613).
             self.exact_spacing_workspaces.insert(source);
@@ -175,7 +185,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                             }
                     }
                     DropTarget::IgnoredFullscreen => false,
-                    _ => !source_is_monocle,
+                    _ => source_has_split,
                 }
         });
         let target = match shown {
@@ -196,7 +206,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         };
         if let Some(prev) = prev_target.filter(|&prev| prev != source) {
             let switched_away = next_other_workspace != Some(prev)
-                || (preview && self.workspaces.deck(prev).is_monocle());
+                || (preview && !self.workspaces.deck(prev).is_split());
             if switched_away {
                 restored_failed +=
                     self.restore_previewed_workspace(prev, &window, preview, &outputs, cancelled);
@@ -574,15 +584,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         bounds: Option<PointerBounds>,
         outputs: &macos::DisplayOutputs,
     ) -> DropTarget {
-        let source_is_monocle = self.workspaces.deck(source).is_monocle();
-        if !source_is_monocle
+        let source_has_split = self.workspaces.deck(source).is_split();
+        if source_has_split
             && let Some(direction) =
                 display_edge_or_row_drop(point, source_output, usable, bounds, outputs)
         {
             return DropTarget::DisplayEdge(direction);
         }
         let tiles = self.navigation_tiles(outputs);
-        if !source_is_monocle
+        if source_has_split
             && let Some(tile) = tiles.iter().find(|tile| {
                 tile.workspace == source
                     && tile.window != *window

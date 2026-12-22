@@ -63,6 +63,7 @@ mod scratchpad;
 mod space_transition;
 mod stale_parked;
 mod state_writer;
+mod strip;
 mod switcher;
 mod switching;
 mod window_overlay;
@@ -315,6 +316,9 @@ pub(crate) enum WorkerAction {
     /// A trackpad swipe and its finger count, stepping through the occupied
     /// workspaces of the display under the pointer.
     Swipe(Swipe, Fingers, (i32, i32)),
+    /// In the scrolling layout: a swipe the columns of the display under the pointer follow
+    /// for as long as it lasts.
+    ScrollStrip(strip::StripSwipe, (i32, i32)),
     /// The Workspace Steps Lab's `switch next|prev`: the swipe's step, on the focused display.
     StepWorkspace(crate::WorkspaceStep),
     MoveFocused(WorkspaceId),
@@ -396,7 +400,7 @@ impl WorkerAction {
             },
             Self::WorkspaceBackAndForth => "workspace back-and-forth queued".into(),
             Self::MoveWorkspaceToDisplay(_) => "move workspace to display queued".into(),
-            Self::Swipe(..) => "swipe queued".into(),
+            Self::Swipe(..) | Self::ScrollStrip(..) => "swipe queued".into(),
             Self::StepWorkspace(step) => format!("switch {} queued", step.as_str()),
             Self::MoveFocused(workspace) => format!("move to workspace {workspace} queued"),
             Self::MoveFocusedFollow(workspace) => {

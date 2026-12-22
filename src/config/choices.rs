@@ -11,6 +11,8 @@ pub enum LayoutMode {
     Dwindle,
     /// Side-by-side columns: each new window joins the active tile's split as a sibling.
     Columns,
+    /// A strip of full-height columns wider than the display, scrolled to the focused one.
+    Scrolling,
 }
 
 impl LayoutMode {
@@ -19,6 +21,7 @@ impl LayoutMode {
         match self {
             Self::Dwindle => "dwindle",
             Self::Columns => "columns",
+            Self::Scrolling => "scrolling",
         }
     }
 
@@ -27,6 +30,7 @@ impl LayoutMode {
         match value {
             "dwindle" => Some(Self::Dwindle),
             "columns" => Some(Self::Columns),
+            "scrolling" => Some(Self::Scrolling),
             _ => None,
         }
     }

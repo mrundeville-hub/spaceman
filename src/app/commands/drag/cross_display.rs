@@ -44,7 +44,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         tiles: &[NavigationTile],
         outputs: &macos::DisplayOutputs,
     ) -> CrossDisplayDrop {
-        if self.workspaces.deck(target).is_monocle()
+        if !self.workspaces.deck(target).is_split()
             || self.workspaces.engine(target).bound_windows().is_empty()
         {
             return CrossDisplayDrop::Default;
@@ -90,7 +90,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         cancelled: &AtomicBool,
     ) -> (usize, Option<WorkspaceId>, Option<UiDragOutline>) {
         let mut failed = 0;
-        if !self.workspaces.deck(source).is_monocle() {
+        if self.workspaces.deck(source).is_split() {
             let mut source_engine = self.workspaces.engine(source).clone();
             let _ = source_engine.take_slot_with(
                 window,
@@ -115,7 +115,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             return (failed, None, None);
         };
         let target_settings = self.layout_settings(target_resolved.output);
-        if self.workspaces.deck(target).is_monocle() {
+        if !self.workspaces.deck(target).is_split() {
             let outline = UiDragOutline {
                 display_id: target_resolved.display_id,
                 screen: target_resolved.screen,
@@ -125,7 +125,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         let mode = self.config.layout();
         let anchor = match mode {
-            crate::config::LayoutMode::Dwindle => self.workspaces.last_focused_tile(target),
+            crate::config::LayoutMode::Dwindle | crate::config::LayoutMode::Scrolling => {
+                self.workspaces.last_focused_tile(target)
+            }
             crate::config::LayoutMode::Columns => None,
         };
         let mut target_engine = self.workspaces.engine(target).clone();

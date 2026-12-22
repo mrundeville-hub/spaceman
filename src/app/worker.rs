@@ -44,6 +44,7 @@ pub(super) fn spawn_worker(
             // cycles and previews remain interruptible; explicit user
             // commands are atomic once native writes begin.
             cancelled.store(false, Ordering::Release);
+            strip::INPUT_WAITING.store(false, Ordering::Release);
             let stamp = crate::config::modified();
             if stamp != config_stamp {
                 config_stamp = stamp;

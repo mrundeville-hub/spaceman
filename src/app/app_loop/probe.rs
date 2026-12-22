@@ -24,6 +24,8 @@ pub(in crate::app) struct RuntimeSettingsSnapshot {
     pub(in crate::app) hud: bool,
     pub(in crate::app) shortcuts: Shortcuts,
     pub(in crate::app) trackpad_swipe: bool,
+    /// The scrolling layout: swipes scroll columns under the fingers.
+    pub(in crate::app) strip_swipes: bool,
     pub(in crate::app) swipe_fingers: Fingers,
     pub(in crate::app) swipe_threshold: SwipeThreshold,
     pub(in crate::app) trackpad_swipe_suppress_scroll: bool,
@@ -34,15 +36,20 @@ pub(in crate::app) struct RuntimeSettingsSnapshot {
 
 impl RuntimeSettingsSnapshot {
     pub(in crate::app) fn from_config(config: &Config) -> Self {
+        let mut labs = config.labs();
+        let strip_swipes = config.layout() == crate::config::LayoutMode::Scrolling;
+        // The workspace picker would take the swipe from the columns.
+        labs.swipe_scrub &= !strip_swipes;
         Self {
             hud: config.hud(),
             shortcuts: config.shortcuts().clone(),
             trackpad_swipe: config.trackpad_swipe(),
+            strip_swipes,
             swipe_fingers: config.swipe_fingers(),
             swipe_threshold: config.trackpad_swipe_threshold(),
             trackpad_swipe_suppress_scroll: config.trackpad_swipe_suppress_scroll(),
             menu_bar_icon: config.menu_bar_icon(),
-            labs: config.labs(),
+            labs,
             pause_on_builtin_display: config.pause_on_builtin_display(),
         }
     }
@@ -414,6 +421,7 @@ mod tests {
             hud,
             shortcuts: Shortcuts::default(),
             trackpad_swipe: true,
+            strip_swipes: false,
             swipe_fingers: Fingers::Three,
             swipe_threshold: if hud {
                 SwipeThreshold::NORMAL

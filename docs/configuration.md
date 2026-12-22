@@ -42,7 +42,7 @@ version = 1
 hud = true                            # default: true; non-activating Workspace HUD
 hud_style = "icons"                   # default: "icons"; or "layouts"
 hud_position = "bottom"               # default: "bottom"; or "top"
-layout = "dwindle"                    # default: "dwindle"; or "columns"
+layout = "dwindle"                    # default: "dwindle"; or "columns", "scrolling"
 update_channel = "stable"             # default: "stable"; or "dev" (every merge to dev)
 mouse_follows_focus = "off"           # default: "off"; or "display", "window"
 trackpad_swipe = true                 # default: true; horizontal swipe switches workspaces
@@ -55,6 +55,8 @@ per_display_workspaces = false        # default: false; independent 1-10 per dis
 float_new_windows = false             # default: false; open unrecognized new windows floating
 single_window_max_width = 0           # default: 0 (off); or 320 through 16384 points
 single_window_max_height = 0          # default: 0 (off); or 320 through 16384 points
+single_window_width_builtin = 0       # default: 0 (off); or 1 through 100 (% of built-in display)
+single_window_width_external = 0      # default: 0 (off); or 1 through 100 (% of external displays)
 workspace_order = []                  # default: []; workspaces listed first, in order
 
 [settings.gaps]                       # every key defaults to 0
@@ -187,16 +189,23 @@ again, and desktop Macs without a built-in display never auto-pause.
 ## New-Window Layout
 
 `settings.layout` (Settings › Layout › `New windows`) chooses how newly opened windows split the
-workspace and applies immediately to future windows without rearranging existing layouts:
+workspace. Changing between `dwindle` and `columns` affects future windows without rearranging
+existing layouts; `scrolling` shows every workspace as a strip, and leaving it shows the splits again:
 
 - `"dwindle"` (default): binary space partition. The first window fills the display, and each new
   window splits the focused (or most recently added) tile along its longer side. When a tile closes,
   moves, or floats, auto-chosen splits inside the expanded area re-orient outermost first to match
   their new longer side while preserving order and weights; splits set manually (`Option+/`, pointer
   drops, or perpendicular moves) keep their axis across closes and restarts.
-- `"columns"`: each new window joins the focused tile's split as an equal sibling.
+- `"columns"`: each new window joins the focused tile's split as an equal sibling. Columns are never
+  stacked for you: when windows refuse to get narrow enough to fit side by side, they overlap.
+- `"scrolling"`: windows are full-height columns on a strip wider than the display, after
+  [niri](https://github.com/YaLTeR/niri). A new window opens right of the focused one, as wide
+  as a lone window (half the display with no single-window width set), and never resizes the others;
+  the strip scrolls to whichever window has focus and follows trackpad swipes. See
+  [Controls › Scrolling Layout](controls.md#scrolling-layout).
 
-`settings.float_new_windows` (default `false`, TOML/CLI: `spaceman config set float_new_windows true`) opens unrecognized new windows floating at their native size without resizing existing tiles. Precedence is explicit `[[rules]]` first, then saved workspace/relaunch placement, then `float_new_windows`. Already-tiled windows, native-tab switches, and windows returning from native fullscreen stay tiled; press `Option+Shift+Space` to tile any floating window into the chosen `layout` (`dwindle` or `columns`).
+`settings.float_new_windows` (default `false`, TOML/CLI: `spaceman config set float_new_windows true`) opens unrecognized new windows floating at their native size without resizing existing tiles. Precedence is explicit `[[rules]]` first, then saved workspace/relaunch placement, then `float_new_windows`. Already-tiled windows, native-tab switches, and windows returning from native fullscreen stay tiled; press `Option+Shift+Space` to tile any floating window into the chosen `layout` (`dwindle`, `columns`, or `scrolling`).
 
 ## Gaps, Screen Edges, and Single-Window Width
 
@@ -214,7 +223,12 @@ top = 0
 
 `single_window_max_width` and `single_window_max_height` (`0` for off, or `320`–`16384` pt) center a
 lone tiled window or any Fullscreen Layout stack inside the padded work area on wide displays. Each
-axis cap works independently (`Settings › Layout › Wide displays`).
+axis cap works independently (`Settings › Layout › Single window`).
+
+`single_window_width_builtin` and `single_window_width_external` (`0` for off, or `1`–`100`) set that
+width as a percentage of the padded work area instead, one for the Mac's built-in display and one for
+every external display. While a display's percentage is on, it replaces `single_window_max_width`
+there; the width never drops below 320 pt, and the height cap still applies.
 
 Settings › Layout edits gaps with one `Window gaps` slider, or per-channel under `Customize
 separately` (`Between windows`, `Screen edges`, and each edge). Via CLI (`spaceman config
@@ -328,7 +342,7 @@ dim_inactive_displays = false # subtle dark wash over inactive displays
 - `dim_inactive_displays`: dims inactive displays when multiple displays are connected.
 - `swipe_scrub`: turns horizontal trackpad workspace swipes into a finger-tracked Workspace HUD
   picker that previews across workspaces and commits one switch on release (see
-  [Controls](controls.md)).
+  [Controls](controls.md)). It has no effect with `layout = "scrolling"`, where swipes scroll.
 
 ## Remembered Placements
 

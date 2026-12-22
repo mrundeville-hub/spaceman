@@ -455,3 +455,28 @@ fn layout_toggles_during_a_held_drag_keep_a_small_gap_change_owed() {
         );
     }
 }
+
+#[test]
+fn a_lone_window_takes_its_displays_own_percentage() {
+    let config = "version = 1\n[settings]\nsingle_window_width_builtin = 80\n\
+                  single_window_width_external = 50\n";
+    let displays = outputs().with_builtin(Some(0));
+    let cancelled = AtomicBool::new(false);
+    let (laptop, desk) = (window(10), window(20));
+    let mut backend = FakeBackend::default();
+    backend.frames.insert(laptop.clone(), frame(0));
+    backend.frames.insert(desk.clone(), frame(1050));
+    let mut runtime = runtime_with_config(backend, Config::parse(config).unwrap());
+    runtime.note_outputs(&displays);
+    bind(&mut runtime, WorkspaceId::ONE, &laptop);
+    bind(&mut runtime, WorkspaceId::SIX, &desk);
+    for (workspace, display) in [(WorkspaceId::ONE, 0), (WorkspaceId::SIX, 1)] {
+        runtime.layout_workspace(workspace, displays.displays()[display].frame, &cancelled);
+    }
+    let span = |window| {
+        let frame: crate::Rect = runtime.backend.frames[window];
+        (frame.x, frame.width)
+    };
+    assert_eq!(span(&laptop), (100, 800));
+    assert_eq!(span(&desk), (1250, 500));
+}

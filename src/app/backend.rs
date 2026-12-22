@@ -33,6 +33,18 @@ pub(super) trait WorkspaceBackend {
     fn pause(&mut self, duration: Duration) {
         thread::sleep(duration);
     }
+    /// Newer input is waiting for the worker.
+    fn input_waiting(&self) -> bool {
+        false
+    }
+    /// Whether windows jump where nobody's fingers move them: the system's Reduce motion.
+    fn reduces_motion(&self) -> bool {
+        false
+    }
+    /// What slides windows as a strip scrolls.
+    fn glider(&mut self) -> Option<&mut dyn strip::Glider> {
+        None
+    }
     fn snapshot(
         &mut self,
         cycle: u64,
@@ -275,12 +287,14 @@ pub(super) trait WorkspaceBackend {
 
 pub(super) struct MacWorkspaceBackend {
     writer: StateWriter,
+    presenter: macos::InteractivePresenter,
 }
 
 impl MacWorkspaceBackend {
     pub(super) fn new() -> Self {
         Self {
             writer: StateWriter::spawn(),
+            presenter: macos::InteractivePresenter::new(),
         }
     }
 
@@ -306,6 +320,18 @@ impl MacWorkspaceBackend {
 impl WorkspaceBackend for MacWorkspaceBackend {
     fn now(&self) -> Instant {
         Instant::now()
+    }
+
+    fn input_waiting(&self) -> bool {
+        strip::INPUT_WAITING.load(Ordering::Acquire)
+    }
+
+    fn reduces_motion(&self) -> bool {
+        strip::reduces_motion()
+    }
+
+    fn glider(&mut self) -> Option<&mut dyn strip::Glider> {
+        Some(&mut self.presenter)
     }
 
     fn snapshot(

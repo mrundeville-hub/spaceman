@@ -324,6 +324,7 @@ impl MainThreadAgent {
                 || self.gesture_tracker.is_active()
                 || self.worker_gesture_in_flight
                 || self.active_scrub.is_some()
+                || self.strip_swipe.is_some()
                 || self.command_tab.switcher.is_active()
                 || overlay.is_armed()
                 || overlay.is_shown()

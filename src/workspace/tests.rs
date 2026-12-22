@@ -390,6 +390,7 @@ fn persisted_state_rejects_layout_with_wrong_slot_membership() {
     state.slots[0].push(SavedSlot {
         id: SlotId(1),
         weight: 1,
+        column_width: None,
         binding: BindingState::Bound(window(10)),
     });
 
@@ -402,6 +403,7 @@ fn persisted_state_rejects_zero_weight_slots() {
     state.slots[0].push(SavedSlot {
         id: SlotId(1),
         weight: 0,
+        column_width: None,
         binding: BindingState::Bound(window(10)),
     });
     state.layouts[0] = crate::layout_tree::LayoutTree::flat(crate::Axis::Horizontal, [SlotId(1)]);
@@ -415,11 +417,13 @@ fn persisted_state_rejects_a_window_owned_by_multiple_workspaces() {
     state.slots[0].push(SavedSlot {
         id: SlotId(1),
         weight: 1,
+        column_width: None,
         binding: BindingState::Bound(window(10)),
     });
     state.slots[1].push(SavedSlot {
         id: SlotId(1),
         weight: 1,
+        column_width: None,
         binding: BindingState::Unresolved {
             previous: window(10),
             candidates: vec![window(20)],
@@ -443,6 +447,7 @@ fn restoring_unresolved_state_restarts_its_settling_window() {
     state.slots[0].push(SavedSlot {
         id: SlotId(1),
         weight: 1,
+        column_width: None,
         binding: BindingState::Unresolved {
             previous: window(10),
             candidates: vec![window(20)],
@@ -980,4 +985,32 @@ fn display_map_invariants_drop_absent_lane_and_self_referential_previous() {
     rt_clean.switch_on("ext-id", named_a, Some(named_b));
     rt_clean.retain_named(|ws| ws == named_a || ws == named_b);
     assert_eq!(rt_clean.active_for(&ext), Some(pool1_ws1));
+}
+
+#[test]
+fn a_columns_width_survives_a_restart_and_older_state_has_none() {
+    let mut workspaces = Workspaces::default();
+    let engine = workspaces.engine_mut(WorkspaceId::ONE);
+    for id in [1, 2] {
+        engine.insert_slot(Slot {
+            id: SlotId(id),
+            binding: BindingState::Bound(window(id as u32 * 10)),
+        });
+    }
+    let older = serde_json::to_string(&workspaces.state()).unwrap();
+    assert!(!older.contains("column_width"));
+    workspaces
+        .engine_mut(WorkspaceId::ONE)
+        .set_column_width(SlotId(2), Some(67));
+    let saved = serde_json::to_string(&workspaces.state()).unwrap();
+
+    for (json, expected) in [(older, None), (saved, Some(67))] {
+        let state: WorkspaceState = serde_json::from_str(&json).unwrap();
+        state.validate().unwrap();
+        let mut restored = Workspaces::default();
+        restored.restore(state);
+        let engine = restored.engine(WorkspaceId::ONE);
+        assert_eq!(engine.column_width(SlotId(1)), None);
+        assert_eq!(engine.column_width(SlotId(2)), expected);
+    }
 }

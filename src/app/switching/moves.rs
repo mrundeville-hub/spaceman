@@ -363,6 +363,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         } else {
             // Its group may show another tab where it was before it gets there (#759).
             self.note_departed_tile(&window, source);
+            self.pass_column_focus(&window);
             let source_canvas = self.layout_settings(source_output).canvas();
             let target_canvas = self.layout_settings(target_output).canvas();
             self.workspaces
@@ -375,7 +376,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 )
                 .ok_or("Window could not be moved")?;
             if let Some(ref drop) = drop
-                && !self.workspaces.deck(target).is_monocle()
+                && self.workspaces.deck(target).is_split()
             {
                 super::super::commands::apply_cross_display_drop(
                     self.workspaces.engine_mut(target),
@@ -486,6 +487,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 self.clear_recently_restored_if_hidden(&window.app, &outputs);
             }
             if !is_floating {
+                if self.workspaces.deck(target).is_strip() {
+                    self.workspaces.remember_focus(target, &window);
+                }
                 let layout = self.layout_workspace(target, target_output, cancelled);
                 failed += layout.failed;
             } else if !was_parked

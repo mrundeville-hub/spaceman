@@ -142,6 +142,7 @@ pub(super) const fn changes_workspace(action: &WorkerAction) -> bool {
             | WorkerAction::StepWorkspace(_)
             | WorkerAction::WorkspaceBackAndForth
             | WorkerAction::Swipe(..)
+            | WorkerAction::ScrollStrip(..)
             | WorkerAction::SwitchTarget { .. }
             | WorkerAction::SwitcherBring { .. }
             | WorkerAction::MoveFocusedFollow(_)
@@ -164,8 +165,16 @@ pub(super) fn settle_scrub_commit(
 
 impl MainThreadAgent {
     pub(super) fn handle_swipe_scrub(&mut self, event: ScrubEvent, point: (i32, i32)) {
-        if !self.automatic || !self.trackpad_swipe || !self.swipe_scrub || self.command_tab_open() {
+        if !self.automatic
+            || !self.trackpad_swipe
+            || !(self.swipe_scrub || self.strip_swipes)
+            || self.command_tab_open()
+        {
             self.cancel_active_scrub();
+            return;
+        }
+        if self.strip_swipes {
+            self.handle_strip_swipe(event, point);
             return;
         }
         match event {
@@ -224,12 +233,47 @@ impl MainThreadAgent {
         }
     }
 
+    /// Hands the worker a swipe to follow across the strip, then keeps it up to date.
+    fn handle_strip_swipe(&mut self, event: ScrubEvent, point: (i32, i32)) {
+        let ScrubEvent::Update { progress, .. } = event else {
+            self.lift_strip_swipe();
+            return;
+        };
+        let now = Instant::now();
+        if let Some((swipe, moved_at)) = &mut self.strip_swipe {
+            swipe.follow(progress);
+            *moved_at = now;
+            return;
+        }
+        if crate::app::input::should_ignore_swipe(
+            macos::mouse_down(),
+            self.mouse_was_down,
+            self.gesture_tracker.is_active(),
+        ) {
+            return;
+        }
+        let swipe = crate::app::strip::StripSwipe::default();
+        swipe.follow(progress);
+        let action = WorkerAction::ScrollStrip(swipe.clone(), point);
+        if self.admit_worker_input(QueuedInput::Action(action)).is_ok() {
+            self.strip_swipe = Some((swipe, now));
+        }
+    }
+
+    /// The worker stops following the swipe and lets the strip come to rest.
+    fn lift_strip_swipe(&mut self) {
+        if let Some((swipe, _)) = self.strip_swipe.take() {
+            swipe.lift();
+        }
+    }
+
     pub(super) fn clear_settled_scrub_commit(&mut self) {
         settle_scrub_commit(&mut self.last_scrub_commit, &self.pending_inputs);
     }
 
     pub(super) fn cancel_active_scrub(&mut self) {
         self.last_scrub_commit = None;
+        self.lift_strip_swipe();
         if let Some(scrub) = self.active_scrub.take() {
             self.bridge.publish_hud_scrub(UiHudScrub::Cancel {
                 display_id: scrub.display_id,
@@ -241,7 +285,9 @@ impl MainThreadAgent {
         if self
             .active_scrub
             .as_ref()
-            .is_some_and(|scrub| scrub.last_event_at.elapsed() >= SCRUB_IDLE_TIMEOUT)
+            .map(|scrub| scrub.last_event_at)
+            .or(self.strip_swipe.as_ref().map(|(_, moved_at)| *moved_at))
+            .is_some_and(|last_event_at| last_event_at.elapsed() >= SCRUB_IDLE_TIMEOUT)
         {
             self.cancel_active_scrub();
         }

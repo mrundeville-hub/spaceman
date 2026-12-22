@@ -92,9 +92,10 @@ fire together.
 
 By default, workspaces `1`–`5` live on the main display and `6`–`10` on the secondary display (or
 set `per_display_workspaces = true` for independent `1`–`10` per display). New windows split in
-Dwindle or Columns order, small utilities such as Calculator and Stickies float automatically, and
-a non-activating Workspace HUD capsule shows workspace switches on each display (`Icons` or
-`Layouts`, bottom or top edge).
+Dwindle or Columns order, or join a strip of columns that scrolls sideways
+([Scrolling](docs/controls.md#scrolling-layout)), small utilities such as Calculator and Stickies
+float automatically, and a non-activating Workspace HUD capsule shows workspace switches on each
+display (`Icons` or `Layouts`, bottom or top edge).
 
 Spaceman reloads `~/Library/Application Support/Spaceman/config.toml` live when edited in Settings,
 an editor, or the CLI (full annotated template in [config.example.toml](config.example.toml)):

@@ -186,6 +186,7 @@ mod tests {
             "General/hud-customize-top",
             "Layout/layout",
             "Layout/layout-spaced",
+            "Layout/layout-scrolling",
             "Rules/rules",
             "Rules/rules-drag",
             "Rules/rules-add",

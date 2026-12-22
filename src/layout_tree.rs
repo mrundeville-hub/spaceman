@@ -218,7 +218,7 @@ impl LayoutTree {
                         anchor = Some(self.insert_dwindle(slot.id, anchor, output, shown));
                         shown = None;
                     }
-                    LayoutMode::Columns => {
+                    LayoutMode::Columns | LayoutMode::Scrolling => {
                         if let Some(previous) = anchor
                             && insert_sibling(&mut self.root, previous, slot.id)
                         {

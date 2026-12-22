@@ -94,6 +94,8 @@ pub(super) struct WorkspaceRuntime<B = MacWorkspaceBackend> {
     /// restores them as tiles and preserves Fullscreen Layout resumption (#668, #905).
     pub(super) released_set_aside_tiles: HashSet<crate::PhysicalWindowId>,
     pub(super) exact_spacing_workspaces: HashSet<WorkspaceId>,
+    /// Where the last layout pass left each scrolling workspace's strip.
+    pub(super) strip_cameras: HashMap<WorkspaceId, i32>,
     pub(super) persisted_workspace_state: crate::workspace::WorkspaceState,
     last_state_error: Option<String>,
     /// Title-free placements that survive application relaunches and reboots.
@@ -371,6 +373,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             WorkerAction::Swipe(swipe, fingers, point) => {
                 self.swipe(swipe, fingers, point, outputs, cancelled)
             }
+            WorkerAction::ScrollStrip(swipe, point) => {
+                self.scroll_strip(&swipe, point, outputs, cancelled)
+            }
             WorkerAction::MoveFocused(workspace) => {
                 let workspace = self.resolve_move_workspace(workspace, &outputs, cancelled);
                 self.move_focused(workspace, outputs, cancelled)
@@ -503,6 +508,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             fullscreen_set_aside: HashMap::new(),
             released_set_aside_tiles: HashSet::new(),
             exact_spacing_workspaces: WorkspaceId::all_slots().filter(|_| has_spacing).collect(),
+            strip_cameras: HashMap::new(),
             persisted_workspace_state,
             last_state_error: None,
             memory: MemoryState::default(),
@@ -646,9 +652,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 .workspaces
                 .engine(resolved.workspace)
                 .placements(&settings);
-            self.workspaces
-                .deck(resolved.workspace)
-                .place(&mut placements, settings.single());
+            self.place_deck(resolved.workspace, &mut placements, &settings);
             let display = Some(settings.usable());
             tiles.extend(placements.into_iter().filter_map(|placement| {
                 placement.window.map(|window| NavigationTile {
@@ -688,12 +692,13 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         let deferred = results
             .iter()
             .any(|result| matches!(result.outcome, macos::ApplyOutcome::Deferred));
-        let status = self
+        let mut status = self
             .refit_minimum_sizes(workspace, output, results, cancelled)
             .unwrap_or(status);
         if !deferred && !cancelled.load(Ordering::Acquire) {
             self.exact_spacing_workspaces.remove(&workspace);
         }
+        status.failed += self.park_hidden_columns(workspace, output);
         status
     }
 

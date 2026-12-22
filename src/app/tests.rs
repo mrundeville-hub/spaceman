@@ -58,6 +58,7 @@ mod spacing;
 mod stacked_resize;
 mod startup;
 mod state_machine;
+mod strip;
 mod support;
 mod switch_batch;
 mod switch_repeat;
@@ -128,6 +129,11 @@ struct FakeBackend {
     ordered_out: HashSet<u32>,
     /// Simulates apps whose real window movement lags position writes.
     frozen_server_frames: bool,
+    /// How many frames of a scroll's glide run before newer input cuts it; `None` never glides.
+    glide_budget: Option<usize>,
+    /// A trackpad swipe in progress, and where the fingers are after each of the next waits;
+    /// they lift when it runs out.
+    fingers: Option<(super::strip::StripSwipe, std::collections::VecDeque<f32>)>,
     focused: Option<crate::PhysicalWindowId>,
     frontmost: Option<AppInstanceId>,
     /// The frontmost app's focus is Finder's desktop (a desktop item selected).
@@ -320,6 +326,24 @@ impl WorkspaceBackend for FakeBackend {
     fn pause(&mut self, duration: Duration) {
         self.pauses.push(duration);
         self.advance(duration);
+        if let Some((swipe, steps)) = &mut self.fingers {
+            match steps.pop_front() {
+                Some(progress) => swipe.follow(progress),
+                None => swipe.lift(),
+            }
+        }
+    }
+
+    fn input_waiting(&self) -> bool {
+        self.glide_budget == Some(0)
+    }
+
+    fn reduces_motion(&self) -> bool {
+        self.glide_budget.is_none()
+    }
+
+    fn glider(&mut self) -> Option<&mut dyn super::strip::Glider> {
+        Some(self)
     }
 
     fn confirms_no_windows(&mut self, app: &AppInstanceId) -> bool {

@@ -56,6 +56,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let windows: Vec<_> = visible
                 .iter()
                 .flat_map(|resolved| self.workspaces.windows(resolved.workspace))
+                // The strip's layout decides which of its columns show, and where.
+                .filter(|window| !self.is_shown_column(window))
                 .chain(
                     self.parked
                         .keys()

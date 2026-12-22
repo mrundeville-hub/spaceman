@@ -17,7 +17,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     /// The windows of a workspace already on screen that selecting it may
     /// focus. Still-parked windows and windows the user minimized (⌘M) or
     /// whose app they hid (⌘H) are left out: focusing them would target an
-    /// off-screen window or bring back a set-aside one (#633). Only windows
+    /// off-screen window or bring back a set-aside one (#633). A strip's columns
+    /// out of view count: focusing one scrolls to it. Only windows
     /// the window server does not show are asked, so an ordinary selection
     /// makes no extra Accessibility reads.
     pub(in crate::app) fn shown_focus_candidates(
@@ -25,7 +26,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         workspace: WorkspaceId,
     ) -> Vec<crate::PhysicalWindowId> {
         let mut windows = self.workspaces.windows(workspace);
-        windows.retain(|window| !self.parked.contains_key(window));
+        windows.retain(|window| !self.parked.contains_key(window) || self.is_shown_column(window));
         let Some(onscreen) = self.backend.onscreen_window_frames() else {
             return windows;
         };

@@ -119,8 +119,10 @@ impl WorkerDispatch {
     /// finish. The retile that binds a Space slide's arriving windows before
     /// held input (#770) is the one interruptible command that starts with input
     /// already queued (`queued_before`): newer input leaves it be, or the held
-    /// input would run against unbound windows.
+    /// input would run against unbound windows. A scroll in flight only skips to
+    /// where it was going.
     pub(in crate::app) fn preempt_for_input(&self, queued_before: bool, cancelled: &AtomicBool) {
+        crate::app::strip::INPUT_WAITING.store(true, Ordering::Release);
         if self.is_interruptible_busy() && !queued_before {
             cancelled.store(true, Ordering::Release);
         }

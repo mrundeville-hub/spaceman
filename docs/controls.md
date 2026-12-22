@@ -17,11 +17,11 @@ reports `Hotkeys unavailable`.
 | *(unbound)* | **Last used window** (Settings › Shortcuts; bind `focus recent` in `[shortcuts.bindings]`) toggles between the two most recently focused windows on the current workspace |
 | `Option+H/J/K/L` | Focus the nearest tile left/down/up/right, including across displays |
 | `Option+Shift+H/J/K/L` | Move or nest the focused tile in that direction |
-| `Option+/` | Toggle the active workspace layout's root horizontal/vertical axis |
-| `Option+-` / `Option+=` | Shrink or grow the focused tile by 50 points at its immediate split |
+| `Option+/` | Toggle the active workspace layout's root horizontal/vertical axis (not in the [scrolling layout](#scrolling-layout)) |
+| `Option+-` / `Option+=` | Shrink or grow the focused tile by 50 points at its immediate split, or step a scrolling column's width |
 | `Option+Shift+F` | Toggle workspace-wide Fullscreen Layout without macOS native fullscreen |
 | `Option+Shift+Space` | Float the focused window above the tiles, or tile it again |
-| 3- or 4-finger swipe left/right | Step to the next or previous occupied workspace on the display under the pointer |
+| 3- or 4-finger swipe left/right | Step to the next or previous occupied workspace on the display under the pointer, or through the columns of the scrolling layout first |
 
 Horizontal trackpad swipes step through the display's visible and occupied workspaces, stopping at
 either end and following macOS Natural scrolling (read live on every swipe). Finger count (`Off`, `3
@@ -31,7 +31,8 @@ Shortcuts or `config.toml`; see [Configuration › Trackpad Swipe](configuration
 With `[labs] swipe_scrub = true` (`Interactive swipe picker` in Settings › Labs), a swipe opens the
 Workspace HUD on that display and glides its marker continuously with your fingers (using your swipe
 threshold as half a step, or stepping discretely under Reduce Motion): reversing moves back,
-returning to the starting workspace cancels, and lifting elsewhere switches straight there.
+returning to the starting workspace cancels, and lifting elsewhere switches straight there. The
+picker is off in the scrolling layout, where swipes step through columns.
 
 Every shortcut can be rebound, unbound (`"none"`), or moved to another base modifier (`⌥`, `⌃⌥`, or
 `⌃⌥⌘`) in Settings › Shortcuts or `[shortcuts]` in `config.toml`; `[shortcuts.bindings]` claims
@@ -66,7 +67,8 @@ named workspaces `A`–`Z` keep the regular move.
 
 **Fullscreen Layout** (`Option+Shift+F`, indicated by a filled menu-bar glyph) gives every tiled
 window the full padded display area (centered within `single_window_max_width` and
-`single_window_max_height` when set) and raises the focused tile. `Option+H/K` and `Option+L/J` step
+`single_window_max_height`, or the display's `single_window_width_builtin` /
+`single_window_width_external` percentage, when set) and raises the focused tile. `Option+H/K` and `Option+L/J` step
 backward and forward through the stack without wrapping, continuing onto adjacent displays past
 either end; Option-backtick wraps through tiles and floats, and Command-backtick cycles same-app
 windows as usual. Leaving the workspace parks stacked windows back-to-front so covered tiles never
@@ -114,6 +116,35 @@ with `[[workspaces]] launch` (single bundle ID or ordered array), closed tiled a
 layout slots and show non-activating click-through Ghost Slots on that display until each window
 binds (or the 15 s launch timeout reclaims the space), so faster apps land directly in their final
 split frames without shifting as slower apps finish starting.
+
+## Scrolling Layout
+
+With `settings.layout = "scrolling"` (Settings › Layout › `New windows` › `Scrolling`), a workspace is
+one row of full-height columns that scrolls sideways, and the display shows the part around the
+focused window:
+
+- `Option+H/L`, Option-backtick, `⌘Tab`, a click, or anything else that focuses a window scrolls just
+  far enough to show its whole column. Past either end of the row, `Option+H/L` goes on to the
+  adjacent display.
+- `Option+Shift+H/L` moves the focused column along the row, and dropping a window on another column
+  swaps the two.
+- A column starts out as wide as a lone window (Settings › Layout › `Single window`), so a window
+  keeps its width when another joins it; with no single-window width set, it takes half the display.
+- `Option+-` / `Option+=` step the focused column through 33%, 50%, 67%, 80%, and 100% of the
+  display; `resize width POINTS` sets it to the nearest percent, and `balance` returns every column to
+  its starting width. Other columns keep their widths, and each width is remembered across restarts.
+  A column never gets narrower than its window accepts.
+- In a 3- or 4-finger swipe the columns follow your fingers, coast on when you lift them, and stop with
+  one flush to an edge of the display, which takes focus. A swipe that starts at either end and goes
+  outward, or one over columns that all fit, steps to the next column or workspace instead.
+- A lone column uses the single-window size even after it was resized. Fullscreen Layout works as
+  usual. `Option+/` and height resizes do nothing.
+
+Columns out of view are parked like the windows of a hidden workspace, so pause, quit, and recovery
+bring them back. Focusing a column out of view scrolls to it with an animation unless macOS's
+**Reduce motion** is on; pressing another key skips to the end. A swipe follows your fingers either
+way. A column cut off by an edge shared with another display stays on its own display, behind its
+neighbor.
 
 ## Send Tab to Workspace
 
@@ -243,9 +274,9 @@ links `~/.local/bin/spaceman`, and direct ZIP installs bundle
 | `spaceman ctl focus left\|down\|up\|right\|next\|prev\|recent` | Focus in a direction (including empty adjacent displays), cycle workspace windows, or toggle to the last used window on the current workspace |
 | `spaceman ctl move-direction left\|down\|up\|right` | Move or nest the focused tile in that direction |
 | `spaceman ctl layout` / `fullscreen` / `float` / `pin` | Toggle root split axis, Fullscreen Layout, floating, or cross-workspace pin |
-| `spaceman ctl resize shrink\|grow` | Shrink or grow the focused tile by 50 points at its immediate split |
+| `spaceman ctl resize shrink\|grow` | Shrink or grow the focused tile by 50 points at its immediate split, or step a scrolling column's width |
 | `spaceman ctl resize width\|height POINTS` | Resize the focused window to `1`–`16384` points (gaps excluded; siblings clamped `>= 50` pt) |
-| `spaceman ctl balance` / `retile` | Equalize the immediate split (respecting minimums) / force an immediate observation and retile |
+| `spaceman ctl balance` / `retile` | Equalize the immediate split (respecting minimums), or return scrolling columns to their starting width / force an immediate observation and retile |
 | `spaceman ctl scratchpad toggle\|mark` | Summon/hide or mark/unmark a scratchpad window (`[labs] scratchpad`) |
 | `spaceman ctl pause` / `resume` | Pause (restoring parked windows) or resume automatic tiling |
 | `spaceman ctl wrong` | Mark `journal.jsonl` and capture a full arrangement snapshot immediately |

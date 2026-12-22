@@ -428,8 +428,8 @@ fn perpendicular_move_through_a_temporary_stack_keeps_the_requested_row() {
 
 /// #373: moving the first tile left or the last tile right in a temporarily
 /// stacked horizontal pair would recreate the same saved split, so it crosses
-/// to the adjacent display's active workspace (empty or occupied) in both
-/// Columns and default Dwindle layouts.
+/// to the adjacent display's active workspace (empty or occupied). Columns never
+/// stack, so their pair overlaps in the row and crosses the same way.
 #[test]
 fn outward_move_from_temporarily_stacked_pair_crosses_displays() {
     let cancelled = AtomicBool::new(false);
@@ -463,6 +463,7 @@ fn outward_move_from_temporarily_stacked_pair_crosses_displays() {
                     crate::config::LayoutMode::Columns => {
                         Config::parse("version = 1\n[settings]\nlayout = \"columns\"\n").unwrap()
                     }
+                    crate::config::LayoutMode::Scrolling => unreachable!("not in this test"),
                 };
                 let mut rt = runtime_with_config(backend, config);
                 for (index, tile) in pair.iter().enumerate() {
@@ -488,11 +489,13 @@ fn outward_move_from_temporarily_stacked_pair_crosses_displays() {
                     rt.workspaces.engine(WorkspaceId::ONE).layout().root_axis(),
                     crate::Axis::Horizontal
                 );
-                assert_eq!(
-                    rt.backend.frames[&pair[0]].x, rt.backend.frames[&pair[1]].x,
-                    "pair starts temporarily stacked"
-                );
-                assert!(rt.backend.frames[&pair[0]].y < rt.backend.frames[&pair[1]].y);
+                let (first, second) = (rt.backend.frames[&pair[0]], rt.backend.frames[&pair[1]]);
+                if mode == crate::config::LayoutMode::Columns {
+                    assert!(first.x < second.x && first.y == second.y);
+                } else {
+                    assert_eq!(first.x, second.x, "pair starts temporarily stacked");
+                    assert!(first.y < second.y);
+                }
 
                 let Some(WorkerResult::Status { result, .. }) = rt.execute(
                     WorkerCommand::Action(WorkerAction::Reorder(direction), displays.clone()),

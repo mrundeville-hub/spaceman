@@ -26,7 +26,7 @@ const SLIDER_MAX: i32 = 32;
 const WIDTHS: [i32; 3] = [1440, 1680, 1920];
 /// Single-window heights offered besides Off: the 16:10 counterparts of [`WIDTHS`].
 const HEIGHTS: [i32; 3] = [900, 1050, 1200];
-const LAYOUT_MODES: [(&str, LayoutMode, &str); 2] = [
+const LAYOUT_MODES: [(&str, LayoutMode, &str); 3] = [
     (
         "Dwindle",
         LayoutMode::Dwindle,
@@ -36,6 +36,11 @@ const LAYOUT_MODES: [(&str, LayoutMode, &str); 2] = [
         "Columns",
         LayoutMode::Columns,
         "Places windows side by side",
+    ),
+    (
+        "Scrolling",
+        LayoutMode::Scrolling,
+        "Scrolls sideways through full-height columns",
     ),
 ];
 
@@ -55,12 +60,14 @@ const ALL: Channel = Channel {
         ..spacing.with_edges(gap)
     },
     max: SLIDER_MAX,
+    readout: slider::points,
 };
 
 const INNER: Channel = Channel {
     get: |spacing| spacing.inner,
     set: |spacing, inner| Spacing { inner, ..spacing },
     max: SLIDER_MAX,
+    readout: slider::points,
 };
 
 /// All four edges at once; while they differ, it shows the top edge and sets them all.
@@ -68,6 +75,7 @@ const EDGES: Channel = Channel {
     get: |spacing| spacing.uniform_edges().unwrap_or(spacing.top),
     set: Spacing::with_edges,
     max: SLIDER_MAX,
+    readout: slider::points,
 };
 
 /// Each edge on its own. They are rows like any other, on the card's one text rail, so each
@@ -85,24 +93,48 @@ const fn edge(key: SpacingKey) -> Channel {
             get: |spacing| spacing.top,
             set: |spacing, top| Spacing { top, ..spacing },
             max: SLIDER_MAX,
+            readout: slider::points,
         },
         SpacingKey::Bottom => Channel {
             get: |spacing| spacing.bottom,
             set: |spacing, bottom| Spacing { bottom, ..spacing },
             max: SLIDER_MAX,
+            readout: slider::points,
         },
         SpacingKey::Left => Channel {
             get: |spacing| spacing.left,
             set: |spacing, left| Spacing { left, ..spacing },
             max: SLIDER_MAX,
+            readout: slider::points,
         },
         _ => Channel {
             get: |spacing| spacing.right,
             set: |spacing, right| Spacing { right, ..spacing },
             max: SLIDER_MAX,
+            readout: slider::points,
         },
     }
 }
+
+/// A lone window's share of the built-in display, and of every external one.
+const BUILTIN_WIDTH: Channel = Channel {
+    get: |spacing| spacing.single_window_width_builtin,
+    set: |spacing, single_window_width_builtin| Spacing {
+        single_window_width_builtin,
+        ..spacing
+    },
+    max: 100,
+    readout: slider::percent,
+};
+const EXTERNAL_WIDTH: Channel = Channel {
+    get: |spacing| spacing.single_window_width_external,
+    set: |spacing, single_window_width_external| Spacing {
+        single_window_width_external,
+        ..spacing
+    },
+    max: 100,
+    readout: slider::percent,
+};
 
 /// Whether the gap between windows and every screen edge match.
 fn uniform(spacing: &Spacing) -> bool {
@@ -170,12 +202,33 @@ pub fn pane(ui: &Ui, p: Paint) -> El {
         .map(|row| apply_highlight(row, p, target, Highlight::Gaps))
         .collect();
     let gaps = controls::section(p, "gaps", "Gaps", gap_rows);
+    let share = |key: &str, title: &str, channel: Channel| {
+        controls::setting_row(
+            p,
+            key,
+            title,
+            None,
+            slider(
+                p,
+                &format!("{key}-slider"),
+                title,
+                (channel.get)(&spacing),
+                channel,
+            ),
+        )
+    };
+    let builtin = share("builtin-width", "Width on built-in display", BUILTIN_WIDTH);
+    let external = share(
+        "external-width",
+        "Width on external displays",
+        EXTERNAL_WIDTH,
+    );
     let width = apply_highlight(
         controls::setting_row(
             p,
             "single-width",
-            "Single-window width",
-            None,
+            "Maximum width",
+            Some(("Where the percentage is off".to_owned(), p.muted())),
             cap_picker(
                 p,
                 "width-picker",
@@ -192,7 +245,7 @@ pub fn pane(ui: &Ui, p: Paint) -> El {
         controls::setting_row(
             p,
             "single-height",
-            "Single-window height",
+            "Maximum height",
             None,
             cap_picker(
                 p,
@@ -206,7 +259,7 @@ pub fn pane(ui: &Ui, p: Paint) -> El {
         target,
         Highlight::MaxHeight,
     );
-    let wide = vec![width, height];
+    let single = vec![builtin, external, width, height];
     scroll_body(
         "layout-body",
         controls::page(
@@ -217,10 +270,10 @@ pub fn pane(ui: &Ui, p: Paint) -> El {
                 gaps,
                 controls::section_with(
                     p,
-                    "wide",
-                    "Wide displays",
+                    "single",
+                    "Single window",
                     controls::caption(p, "Lone window and Fullscreen Layout"),
-                    wide,
+                    single,
                 ),
             ],
         ),
@@ -448,6 +501,7 @@ mod tests {
     fn layout_mode_picker_maps_dwindle_and_columns_and_round_trips_config() {
         assert_eq!(layout_mode_index(LayoutMode::Dwindle), 0);
         assert_eq!(layout_mode_index(LayoutMode::Columns), 1);
+        assert_eq!(layout_mode_index(LayoutMode::Scrolling), 2);
 
         let mut doc = crate::rules::Doc::parse("# Keep me.\nversion = 1\n");
         assert_eq!(doc.layout(), LayoutMode::Dwindle);

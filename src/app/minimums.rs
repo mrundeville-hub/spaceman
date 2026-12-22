@@ -61,7 +61,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         output: crate::Rect,
         results: &[macos::ApplyResult],
     ) -> bool {
-        if self.workspaces.deck(workspace).is_monocle() {
+        let deck = self.workspaces.deck(workspace);
+        if deck.is_monocle() {
             return false;
         }
         // A minimum has to be a size the layout can actually give the window.
@@ -86,16 +87,18 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 .minimum_sizes
                 .entry(result.window.clone())
                 .or_insert((0, 0));
+            let known = minimum.0;
             if wider {
                 minimum.0 = minimum.0.max(actual.width.min(usable.width));
             }
             if taller {
                 minimum.1 = minimum.1.max(actual.height.min(usable.height));
             }
-            refused = true;
+            // A column gives way sideways only: every one is as tall as the display.
+            refused |= !deck.is_strip() || minimum.0 > known;
         }
-        if !refused {
-            return false;
+        if !refused || deck.is_strip() {
+            return refused;
         }
         let settings = self.layout_settings(output);
         let engine = self.workspaces.engine_mut(workspace);

@@ -1,5 +1,6 @@
-//! Space around and between tiles: `[settings.gaps]`, `settings.single_window_max_width` and
-//! `settings.single_window_max_height`.
+//! Space around and between tiles: `[settings.gaps]`, `settings.single_window_max_width`,
+//! `settings.single_window_max_height`, and the lone window's percentage of a built-in or
+//! external display.
 //!
 //! The *usable* rect is the output less its outer padding. The layout tree partitions the
 //! *canvas*, the usable rect grown by half the inner gap on every side, and its weights, resize
@@ -40,6 +41,11 @@ pub struct Spacing {
     pub single_window_max_width: i32,
     /// A lone tile is centered at this height when the usable rect is taller; `0` is off.
     pub single_window_max_height: i32,
+    /// A lone tile's width as a percentage of the usable width on the built-in display, in place
+    /// of `single_window_max_width`; `0` is off.
+    pub single_window_width_builtin: i32,
+    /// The same on every external display.
+    pub single_window_width_external: i32,
 }
 
 /// One spacing setting, as `config.toml`, `spaceman config` and Settings name it.
@@ -52,10 +58,12 @@ pub enum SpacingKey {
     Right,
     SingleWindowMaxWidth,
     SingleWindowMaxHeight,
+    SingleWindowWidthBuiltin,
+    SingleWindowWidthExternal,
 }
 
 impl SpacingKey {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Inner,
         Self::Top,
         Self::Bottom,
@@ -63,11 +71,12 @@ impl SpacingKey {
         Self::Right,
         Self::SingleWindowMaxWidth,
         Self::SingleWindowMaxHeight,
+        Self::SingleWindowWidthBuiltin,
+        Self::SingleWindowWidthExternal,
     ];
     pub const EDGES: [Self; 4] = [Self::Top, Self::Bottom, Self::Left, Self::Right];
 
-    /// The key under `[settings]`: `gaps.inner`, `gaps.top`, ... or `single_window_max_width` /
-    /// `single_window_max_height`.
+    /// The key under `[settings]`: `gaps.inner`, `gaps.top`, ... or a `single_window_*` key.
     #[must_use]
     pub const fn path(self) -> &'static str {
         match self {
@@ -78,10 +87,12 @@ impl SpacingKey {
             Self::Right => "gaps.right",
             Self::SingleWindowMaxWidth => "single_window_max_width",
             Self::SingleWindowMaxHeight => "single_window_max_height",
+            Self::SingleWindowWidthBuiltin => "single_window_width_builtin",
+            Self::SingleWindowWidthExternal => "single_window_width_external",
         }
     }
 
-    /// The key inside `[settings.gaps]`, or `None` for the lone-window caps.
+    /// The key inside `[settings.gaps]`, or `None` for the lone-window keys.
     #[must_use]
     pub const fn gap_name(self) -> Option<&'static str> {
         match self {
@@ -90,7 +101,10 @@ impl SpacingKey {
             Self::Bottom => Some("bottom"),
             Self::Left => Some("left"),
             Self::Right => Some("right"),
-            Self::SingleWindowMaxWidth | Self::SingleWindowMaxHeight => None,
+            Self::SingleWindowMaxWidth
+            | Self::SingleWindowMaxHeight
+            | Self::SingleWindowWidthBuiltin
+            | Self::SingleWindowWidthExternal => None,
         }
     }
 
@@ -130,6 +144,8 @@ impl SpacingKey {
             Self::Right => spacing.right,
             Self::SingleWindowMaxWidth => spacing.single_window_max_width,
             Self::SingleWindowMaxHeight => spacing.single_window_max_height,
+            Self::SingleWindowWidthBuiltin => spacing.single_window_width_builtin,
+            Self::SingleWindowWidthExternal => spacing.single_window_width_external,
         }
     }
 
@@ -142,6 +158,8 @@ impl SpacingKey {
             Self::Right => spacing.right = value,
             Self::SingleWindowMaxWidth => spacing.single_window_max_width = value,
             Self::SingleWindowMaxHeight => spacing.single_window_max_height = value,
+            Self::SingleWindowWidthBuiltin => spacing.single_window_width_builtin = value,
+            Self::SingleWindowWidthExternal => spacing.single_window_width_external = value,
         }
     }
 
@@ -159,6 +177,14 @@ impl SpacingKey {
                 }
                 return Err(format!(
                     "settings.{key} must be 0 (off) or between {MIN_SINGLE} and {MAX_WIDTH_LIMIT} px, got {value}"
+                ));
+            }
+            Self::SingleWindowWidthBuiltin | Self::SingleWindowWidthExternal => {
+                if (0..=100).contains(&value) {
+                    return Ok(value as i32);
+                }
+                return Err(format!(
+                    "settings.{key} must be 0 (off) or between 1 and 100 percent, got {value}"
                 ));
             }
         };
@@ -200,6 +226,8 @@ impl Spacing {
         right: 0,
         single_window_max_width: 0,
         single_window_max_height: 0,
+        single_window_width_builtin: 0,
+        single_window_width_external: 0,
     };
 
     #[must_use]
@@ -211,6 +239,27 @@ impl Spacing {
             && self.right == 0
             && self.single_window_max_width == 0
             && self.single_window_max_height == 0
+            && self.single_window_width_builtin == 0
+            && self.single_window_width_external == 0
+    }
+
+    /// This spacing on `output`, with that kind of display's lone-window percentage, when set,
+    /// as the width cap. A lone window never gets narrower than [`MIN_SINGLE`].
+    #[must_use]
+    pub fn on_display(self, output: Rect, builtin: bool) -> Self {
+        let percent = if builtin {
+            self.single_window_width_builtin
+        } else {
+            self.single_window_width_external
+        };
+        if percent <= 0 {
+            return self;
+        }
+        let width = i64::from(self.usable(output).width) * i64::from(percent) / 100;
+        Self {
+            single_window_max_width: (width as i32).max(MIN_SINGLE),
+            ..self
+        }
     }
 
     /// Every screen edge at `padding`.

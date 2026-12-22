@@ -8,7 +8,6 @@ mod events;
 mod keys;
 mod observe;
 mod option_click;
-#[cfg(feature = "motion")]
 mod presenter;
 pub mod secure_input;
 pub(crate) mod spaces;
@@ -54,9 +53,8 @@ pub use displays::{
 pub use events::WindowEventMonitor;
 pub use keys::{KeyEvent, KeyMonitor, TapDisabled, key_press};
 pub use option_click::OptionClickGuard;
-#[cfg(feature = "motion")]
 pub use presenter::{
-    AppSink, AxBackend, EnhancedUi, InteractivePresenter, PresenterBackend, PresenterStats,
+    AppSink, AxBackend, EnhancedUi, InteractivePresenter, Point, PresenterBackend, PresenterStats,
     WriteOutcome,
 };
 pub use spaces::{

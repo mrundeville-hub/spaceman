@@ -72,9 +72,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         let settings = self.layout_settings(output);
         let mut placements = self.workspaces.engine(workspace).placements(&settings);
-        self.workspaces
-            .deck(workspace)
-            .place(&mut placements, settings.single());
+        self.place_deck(workspace, &mut placements, &settings);
         let tile_frame = placements
             .into_iter()
             .find(|placement| placement.window.as_ref() == Some(window))
@@ -170,9 +168,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         cancelled: &AtomicBool,
         origin: CommandOrigin,
     ) -> Result<CycleStatus, WorkerError> {
-        self.workspaces
-            .deck(workspace)
-            .require_split("reordering")?;
+        let deck = self.workspaces.deck(workspace);
+        if !deck.is_strip() {
+            deck.require_split("reordering")?;
+        }
         let windows = self.workspaces.engine(workspace).bound_windows();
         let axis = self.workspaces.engine(workspace).root_axis();
         let perpendicular = matches!(
@@ -186,11 +185,19 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .filter(|tile| tile.workspace == workspace)
             .cloned()
             .collect::<Vec<_>>();
-        if let Some(target) = crate::navigation::target(&local_tiles, &window, direction) {
+        // A strip's next column may be out of view, where only the order knows it.
+        let neighbor = if deck.is_strip() {
+            self.workspaces.remember_focus(workspace, &window);
+            self.neighbor_column(workspace, &window, direction)
+        } else {
+            crate::navigation::target(&local_tiles, &window, direction)
+                .map(|tile| tile.window.clone())
+        };
+        if let Some(target) = neighbor {
             if !self
                 .workspaces
                 .engine_mut(workspace)
-                .swap_windows(&window, &target.window)
+                .swap_windows(&window, &target)
             {
                 return Ok(self.status(0, &outputs));
             }
@@ -198,6 +205,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         if windows.len() >= 2
             && perpendicular
+            && deck.is_split()
             && self
                 .workspaces
                 .engine_mut(workspace)
@@ -407,7 +415,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         cancelled: &AtomicBool,
     ) -> Result<CycleStatus, WorkerError> {
         let (_, workspace) = self.focused_owner_workspace(&outputs, cancelled)?;
-        if self.workspaces.deck(workspace).is_monocle() {
+        let deck = self.workspaces.deck(workspace);
+        if deck.is_strip() {
+            deck.require_split("turning")?;
+        }
+        if deck.is_monocle() {
             self.workspaces
                 .set_deck(workspace, crate::workspace::DeckMode::Split);
             self.fullscreen_left_at
@@ -455,7 +467,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         Ok(status)
     }
 
-    fn relayout_persist(
+    pub(super) fn relayout_persist(
         &mut self,
         workspace: WorkspaceId,
         outputs: &macos::DisplayOutputs,
