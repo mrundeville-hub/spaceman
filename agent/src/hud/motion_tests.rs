@@ -716,13 +716,15 @@ fn a_layout_change_moves_the_tiles_it_has() {
     // The same tile, from where it was to where it goes, with no slide of the whole set.
     let tile = hud.snaps("ws1/t101", changed - 1);
     assert_eq!(tile[0].rect, before);
+    let after = tile[tile.len() - 1].rect;
+    // No frame covers more than a sixth of the way.
+    let most = (before[0] - after[0]) / 6.0;
     for pair in tile.windows(2) {
         for edge in 0..4 {
-            assert!((pair[1].rect[edge] - pair[0].rect[edge]).abs() < 3.5);
+            assert!((pair[1].rect[edge] - pair[0].rect[edge]).abs() < most);
         }
         assert_eq!(pair[1].op, 1.0);
     }
-    let after = tile[tile.len() - 1].rect;
     assert!(after[0] < before[0] - 5.0 && after[1] > before[1] + 5.0);
     assert_eq!(hud.findings(), Vec::<String>::new());
 }
