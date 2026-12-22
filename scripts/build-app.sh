@@ -10,6 +10,8 @@
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# rustup picks the toolchain by the current directory, wherever the script was called from.
+cd "$root"
 bundle="$root/target/Spaceman.app"
 icon_output="$root/target/AppIcon.assets"
 icon_info="$root/target/AppIcon-info.plist"
