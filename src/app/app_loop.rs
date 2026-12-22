@@ -611,6 +611,9 @@ impl MainThreadAgent {
             self.update_revision = revision;
             let update_status = self.updater.status();
             status_item::set_update(update_status.ready_version());
+            if let Some(toast) = crate::updater::Updater::toast(&update_status) {
+                self.bridge.publish_toast(toast);
+            }
             if update_status != UiUpdateStatus::Failed {
                 self.clear_update_failed_error();
             }

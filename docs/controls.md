@@ -249,6 +249,7 @@ The menu-bar item shows active workspace/layout glyphs (`Settings › General �
 - `Settings...` (`⌘,`, opening `General`, `Layout`, `Rules`, `Workspaces`, `Shortcuts`, `Activity`
   when `[labs] activity = true`, and `Labs`, plus `⇧⌘D` Playground)
 - `Check for Updates...`, or `Install Spaceman <version> and Restart` when a verified update is staged
+  (in a copy installed by `scripts/update`, it checks, builds and installs `dev` in one go)
 - `Quit Spaceman` (`⌘Q`)
 
 Settings › General also includes `Setup tour` (`Run`) and a bottom `Quit Spaceman` (`Pause & restore

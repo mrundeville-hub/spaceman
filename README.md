@@ -69,16 +69,15 @@ Homebrew and the downloads above install the original Spaceman, without this for
 the installed app to the tip of this repository's `dev` branch:
 
 ```sh
-./scripts/update    # links itself, so later just: spaceman-update
+./scripts/update
 ```
 
 It lists the new commits, builds them apart from your checkout, and restarts Spaceman only once the
 new build is signed. Accessibility permission carries over.
 
-`./scripts/install-updater` makes the Mac do this by itself once a day and at login, installing once the
-keyboard and mouse have been idle for two minutes. Its log is `~/.local/share/spaceman/updater.log`; turn it
-off with `launchctl bootout gui/$(id -u)/anomaly.spaceman.updater` and delete
-`~/Library/LaunchAgents/anomaly.spaceman.updater.plist`.
+From then on `Check for Updates...` in the menu bar does the same: one click checks, builds and
+installs, with its output in `~/.local/share/spaceman/updater.log`. Nothing checks by itself. The
+script also links itself as `spaceman-update` for the terminal.
 
 ## Quickstart
 
@@ -152,8 +151,9 @@ spaceman config-check "$HOME/Library/Application Support/Spaceman/config.toml"
 - Keeps window titles and `AXDocument` paths out of logs, `spaceman doctor`, `spaceman ctl debug`,
   snapshots, the Workspace HUD, Window Overlay, and the `⌘Tab` switcher. Multi-window apps store
   them only in local mode-`0600` `window-memory.json` to match windows across restarts.
-- Sends no telemetry or analytics. Source builds make no network requests, and release builds
-  connect only to `https://anoma.ly/release/spaceman` for SHA-256 and Developer ID-verified updates.
+- Sends no telemetry or analytics. Source builds reach their Git repository only when you choose
+  `Check for Updates...`, and release builds connect only to `https://anoma.ly/release/spaceman` for
+  SHA-256 and Developer ID-verified updates.
 - Records each inactive-workspace window's original frame in `parked-windows.json` before parking it
   off-screen, and removes that entry only after restoration is confirmed.
 

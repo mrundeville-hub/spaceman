@@ -12,9 +12,8 @@ scripts/dev --once   # build and install once
 
 Each install restores parked windows (up to 60 s, aborting the swap on timeout), replaces
 `/Applications/Spaceman.app`, and resumes tiling. `scripts/install-app.sh --bundle PATH --wait-idle
-SECS` waits for keyboard and mouse idle first; LaunchAgent `anomaly.spaceman.updater`
-(installed via `scripts/install-updater`) uses it to follow `dev`, running `scripts/update` once a
-day. Run that yourself to build and install `origin/dev` right away, from the updater's clone.
+SECS` waits for keyboard and mouse idle first. `scripts/update`, which `Check for Updates...` also
+runs (`src/updater/source.rs`), builds and installs `origin/dev` from a clone of its own.
 
 ## Verify
 

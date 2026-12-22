@@ -6,9 +6,8 @@ This file is the engineering contract for Spaceman. `README.md` and `docs/` desc
 
 - Agents merge their own Spaceman PRs and redeploy without asking.
 - CI's macOS checks run only on dispatch and tags; run `scripts/check` locally before merging and say so in the PR.
-- Installed builds follow `dev`: LaunchAgent `anomaly.spaceman.updater` (`scripts/install-updater`, log
-  `~/.local/share/spaceman/updater.log`) builds `dev` once a day and installs after 2 min of input idle;
-  `scripts/update` (`spaceman-update`) does it right away.
+- Installed builds follow `dev`, but only when asked: `Check for Updates...` runs `scripts/update`
+  (`spaceman-update`, log `~/.local/share/spaceman/updater.log`), which builds and installs `origin/dev`.
   `scripts/dev` rebuilds and reinstalls on save.
 - Release notes live in `changelog/<version>.md` (`date`/`summary` frontmatter, then `## Major`, `## Improvements`,
   `## Fixes`). `.github/workflows/release.yml` signs, notarizes, and publishes (`.github/` requires CODEOWNERS review);
@@ -67,8 +66,8 @@ This file is the engineering contract for Spaceman. `README.md` and `docs/` desc
 - Window titles and `AXDocument` paths may be stored locally in mode-`0600` `window-memory.json` solely for
   multi-window relaunch matching and must never enter logs, `spaceman doctor`, debug output, HUD/switcher/overlay UI,
   fixtures, snapshots, or control responses.
-- No telemetry or unreviewed network access. `src/updater.rs` is the sole network path (release builds only,
-  release-service manifest and `files/` only, User-Agent only).
+- No telemetry or unreviewed network access. `src/updater.rs` is the sole network path (release builds:
+  release-service manifest and `files/` only, User-Agent only; source builds: `scripts/update`, on a click only).
 - Keep `control.sock` and `control.lock` at mode `0600` under Application Support with bounded requests and
   single-agent locking.
 - Treat `_AXUIElementGetWindow`, SkyLight single-window focus (`src/macos/apply/single_window.rs`), and SkyLight

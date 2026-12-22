@@ -1,6 +1,6 @@
 use super::*;
 
-fn temporary(name: &str) -> PathBuf {
+pub(super) fn temporary(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("spaceman-updater-{name}-{}", std::process::id()));
     drop(std::fs::remove_dir_all(&path));
     std::fs::create_dir_all(&path).unwrap();

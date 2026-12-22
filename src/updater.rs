@@ -21,11 +21,12 @@
 //! Manifests are not signed: HTTPS, the manifest's SHA-256 and the Developer ID
 //! signature are the integrity checks. Builds from source (no
 //! `SPACEMAN_RELEASE_BUILD` stamp, which only the Release workflow's build sets)
-//! never check.
+//! check only when asked, against their own repository (`source`).
 
 #[allow(unsafe_code)]
 mod bundle;
 mod protocol;
+mod source;
 mod stamp;
 pub use stamp::build_version;
 mod transport;
@@ -37,7 +38,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use crate::app::UiUpdateStatus;
+use crate::app::{UiHudToast, UiUpdateStatus};
 use crate::config::{Config, UpdateChannel};
 use protocol::{Decision, Install, Reason, Target};
 
@@ -208,7 +209,10 @@ impl Updater {
     /// can't replace still checks, to offer the download.
     pub(crate) fn start() -> Self {
         let installed = bundle::installed_bundle();
-        let disabled = if option_env!("SPACEMAN_RELEASE_BUILD") != Some("1") {
+        let disabled = if from_source() {
+            if let Some(updater) = source::start() {
+                return updater;
+            }
             Some(UiUpdateStatus::SourceBuild)
         } else if std::env::var_os("SPACEMAN_DISABLE_UPDATES").is_some_and(|value| value == "1")
             || installed.is_none()
@@ -254,6 +258,11 @@ impl Updater {
 
     pub(crate) fn status(&self) -> UiUpdateStatus {
         self.shared.lock().status()
+    }
+
+    /// What the HUD says about `status`. Release builds check by themselves, so they stay quiet.
+    pub(crate) fn toast(status: &UiUpdateStatus) -> Option<UiHudToast> {
+        from_source().then(|| source::toast(status)).flatten()
     }
 
     /// Changes whenever `status` may have.
@@ -424,6 +433,10 @@ impl Updater {
         self.shared.signal.notify_all();
         outcome
     }
+}
+
+fn from_source() -> bool {
+    option_env!("SPACEMAN_RELEASE_BUILD") != Some("1")
 }
 
 impl Drop for Updater {

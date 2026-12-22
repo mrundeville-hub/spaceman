@@ -34,7 +34,9 @@ Protection is never required.
 
 ## Data Handling
 
-Spaceman collects no telemetry or analytics. Source builds make no network requests, and
+Spaceman collects no telemetry or analytics. Source builds make no network requests of their own;
+in a copy installed by `scripts/update`, `Check for Updates...` runs that script, which fetches `dev`
+with `git` and lets `cargo` download dependencies pinned in `Cargo.lock`.
 `SPACEMAN_DISABLE_UPDATES=1` disables update checks per launch. Release builds poll
 `https://anoma.ly/release/spaceman/desktop/<channel>.json` over HTTPS (system TLS roots, no
 redirects, sending only `User-Agent: spaceman/<channel>/<version>`, `If-None-Match`, and `Range`)
