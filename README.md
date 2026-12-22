@@ -60,7 +60,20 @@ users never need a Developer ID identity):
 
 `install-app.sh` builds and signs `target/Spaceman.app`, installs `/Applications/Spaceman.app`,
 links `~/.local/bin/spaceman`, and opens the app. Set `SPACEMAN_CODESIGN_IDENTITY` if multiple
-signing identities are installed.
+signing identities are installed. Without a Developer ID it signs with a self-signed code-signing
+certificate named `Spaceman Local Signing`, if your keychain has one.
+
+### Update This Fork
+
+Homebrew and the downloads above install the original Spaceman, without this fork's changes. To move
+the installed app to the tip of this repository's `dev` branch:
+
+```sh
+./scripts/update    # links itself, so later just: spaceman-update
+```
+
+It lists the new commits, builds them apart from your checkout, and restarts Spaceman only once the
+new build is signed. Accessibility permission carries over.
 
 ## Quickstart
 
