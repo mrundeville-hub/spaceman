@@ -98,7 +98,13 @@ impl MainThreadAgent {
                     &mut self.next_restore_retry,
                     self.exit_intent.is_some(),
                 ),
-                ControlCommand::Resume if self.worker.is_restoring_or_pending() => {
+                ControlCommand::Resume if self.exit_intent.is_some() => {
+                    Err("Spaceman agent is stopping".into())
+                }
+                ControlCommand::Resume
+                    if self.worker.is_restoring_or_pending()
+                        && !self.worker.is_pause_retry_due() =>
+                {
                     Err("windows are still being restored".into())
                 }
                 ControlCommand::Resume if self.automatic => Ok("already automatic".into()),
@@ -192,11 +198,112 @@ fn retry_paused_restore(
     }
 }
 
+/// Whether tiling may resume. A pause that left a window parked retries it for as long as
+/// Accessibility cannot reach it, which can be forever; resuming ends those retries (unless an
+/// exit is in progress). The window keeps its recovery entry and stays parked on its workspace.
+/// Ends a pause's pending restore retries so tiling can resume (unless an exit is in progress).
+/// Returns the prior retry deadline when retries were cancelled, so the caller can re-arm them
+/// via `rearm_pause_retries` if resuming does not actually start automatic tiling (for example,
+/// when Accessibility permission is missing). Parked windows keep their recovery entries either
+/// way (#1015).
+pub(super) fn end_pause_retries(
+    worker: &mut WorkerDispatch,
+    next_restore_retry: &mut Option<Instant>,
+    exiting: bool,
+) -> Option<Option<Instant>> {
+    if exiting || !worker.is_pause_retry_due() {
+        return None;
+    }
+    let previous = next_restore_retry.take();
+    worker.cancel_restore();
+    Some(previous)
+}
+
+pub(super) fn rearm_pause_retries(
+    worker: &mut WorkerDispatch,
+    next_restore_retry: &mut Option<Instant>,
+    previous: Option<Instant>,
+) {
+    if !worker.is_restoring_or_pending() {
+        worker.defer_restore_retry();
+        *next_restore_retry = previous.or_else(|| Some(Instant::now() + RESTORE_RETRY_INTERVAL));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
 
     use super::*;
+
+    /// A parked window Accessibility cannot reach (closed but still listed by the
+    /// window server, or on another macOS Space) keeps a pause retrying for as long
+    /// as that lasts. Resuming ends the retries; it is refused only while a
+    /// restoration is running or owed (#1015).
+    #[test]
+    fn resuming_ends_the_retries_of_a_pause_that_left_a_window_parked() {
+        let (tx, _rx) = mpsc::channel();
+        let mut worker = WorkerDispatch::new(tx);
+        let mut next_retry = None;
+
+        // The pause's first pass is still putting windows back.
+        worker.request_restore(RestoreKind::Restore);
+        assert!(end_pause_retries(&mut worker, &mut next_retry, false).is_none());
+        assert!(worker.is_restoring_or_pending());
+
+        // It left one window parked and waits for the next retry.
+        worker.defer_restore_retry();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        next_retry = Some(deadline);
+        let saved = end_pause_retries(&mut worker, &mut next_retry, false);
+        assert_eq!(saved, Some(Some(deadline)));
+        assert_eq!(worker.lifecycle(), WorkerLifecycle::Idle);
+        assert_eq!(next_retry, None);
+
+        // If starting automatic tiling did not succeed (e.g. Accessibility missing), retries
+        // are re-armed with the preserved deadline so recovery never silently stops.
+        rearm_pause_retries(&mut worker, &mut next_retry, saved.unwrap());
+        assert_eq!(
+            worker.lifecycle(),
+            WorkerLifecycle::RestoreRetryDue(RestoreKind::Restore)
+        );
+        assert_eq!(next_retry, Some(deadline));
+    }
+
+    /// `Undo & restore` still finishes: resuming would keep the arrangement it is undoing.
+    #[test]
+    fn resuming_waits_for_an_undo_that_is_still_retrying() {
+        let (tx, _rx) = mpsc::channel();
+        let mut worker = WorkerDispatch::new(tx);
+        let mut next_retry = Some(Instant::now());
+        worker.request_restore(RestoreKind::Undo);
+        worker.defer_restore_retry();
+
+        assert!(end_pause_retries(&mut worker, &mut next_retry, false).is_none());
+        assert_eq!(
+            worker.lifecycle(),
+            WorkerLifecycle::RestoreRetryDue(RestoreKind::Undo)
+        );
+        assert!(next_retry.is_some());
+    }
+
+    /// An in-flight exit (quit, terminate, restart, update) must not have its restore retries
+    /// cancelled by a resume request.
+    #[test]
+    fn resuming_does_not_cancel_restore_retries_while_exiting() {
+        let (tx, _rx) = mpsc::channel();
+        let mut worker = WorkerDispatch::new(tx);
+        let mut next_retry = Some(Instant::now() + Duration::from_secs(1));
+        worker.request_restore(RestoreKind::Restore);
+        worker.defer_restore_retry();
+
+        assert!(end_pause_retries(&mut worker, &mut next_retry, true).is_none());
+        assert_eq!(
+            worker.lifecycle(),
+            WorkerLifecycle::RestoreRetryDue(RestoreKind::Restore)
+        );
+        assert!(next_retry.is_some());
+    }
 
     fn debug_request() -> (ControlRequest, mpsc::Receiver<Result<String, String>>) {
         ControlRequest::for_test(ControlCommand::Debug)

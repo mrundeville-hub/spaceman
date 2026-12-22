@@ -70,6 +70,7 @@ mod route_menu_strip;
 mod safari_video_fullscreen_order;
 mod scratchpad_mark_pin;
 mod sleep_keeps_inaccessible_tile;
+mod slow_float_switch;
 mod space_return_layout;
 mod step_dragged_pin;
 mod tall_float_round_trip;

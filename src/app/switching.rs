@@ -1,14 +1,5 @@
 use super::*;
 
-const REVEAL_SETTLE_LIMIT: Duration = Duration::from_millis(300);
-/// Poll interval while waiting for incoming windows to arrive. Each poll
-/// reads the on-screen window list from the window server, which is busy
-/// moving those same windows; polling every few frames keeps the wait short
-/// without competing with the moves (#628).
-const REVEAL_POLL_INTERVAL: Duration = Duration::from_millis(8);
-/// How long a pending reveal waits before the restore write is re-issued.
-const REVEAL_REWRITE_INTERVAL: Duration = Duration::from_millis(100);
-
 use super::commands::{CommandOrigin, WorkspaceFocusOutcome};
 
 mod batch;
@@ -17,6 +8,7 @@ mod launch;
 pub(in crate::app) use launch::CachedServerFrames;
 mod moves;
 mod repeat;
+mod reveal;
 mod steps;
 mod target;
 
@@ -223,7 +215,18 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 );
             }
         }
-        if !self.wait_for_reveal(&incoming, &outputs, cancelled) {
+        // Floats whose app is too slow to answer go ahead without blocking
+        // the switch (#1023); they keep their recovery frames, the cycles
+        // retry them while this workspace shows, and a rollback parks them.
+        let mut late_floats: Vec<_> = reveal
+            .unreachable
+            .iter()
+            .filter(|window| restored.contains(window))
+            .cloned()
+            .collect();
+        let reveal_failed = !self.wait_for_reveal(&incoming, &outputs, cancelled)
+            && !self.let_late_floats_arrive(&mut incoming, &mut late_floats, cancelled);
+        if reveal_failed {
             let pending: Vec<_> = incoming
                 .iter()
                 .filter(|w| self.parked.contains_key(w))
@@ -247,10 +250,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             .into());
         }
         let set_aside_floats = self.release_set_aside(workspace, &mut incoming);
+        let revealed: Vec<_> = incoming.iter().chain(&late_floats).cloned().collect();
         let layout = self.layout_workspace(workspace, output, cancelled);
         if cancelled.load(Ordering::Acquire) {
             log_event!("switch cancelled while laying out incoming windows");
-            self.rollback_switch(Vec::new(), &incoming, &incoming_originals, output, &outputs);
+            self.rollback_switch(Vec::new(), &revealed, &incoming_originals, output, &outputs);
             return Err(WorkerError::Cancelled);
         }
         if layout.blocked {
@@ -261,7 +265,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 .chain(&set_aside_floats)
                 .cloned()
                 .collect();
-            self.rollback_switch(Vec::new(), &incoming, &incoming_originals, output, &outputs);
+            self.rollback_switch(Vec::new(), &revealed, &incoming_originals, output, &outputs);
             self.rescue_blocking_modals(
                 &layout.unavailable,
                 Some(&incoming),
@@ -285,12 +289,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             None => {}
             Some(BatchStop::Cancelled) => {
                 log_event!("switch cancelled while parking outgoing windows");
-                self.rollback_switch(parks.done, &incoming, &incoming_originals, output, &outputs);
+                self.rollback_switch(parks.done, &revealed, &incoming_originals, output, &outputs);
                 return Err(WorkerError::Cancelled);
             }
             Some(BatchStop::Window(window, outcome)) => {
                 log_event!("switch rollback: could not park {window:?} ({outcome:?})");
-                self.rollback_switch(parks.done, &incoming, &incoming_originals, output, &outputs);
+                self.rollback_switch(parks.done, &revealed, &incoming_originals, output, &outputs);
                 self.rescue_blocking_modals(
                     &[],
                     None,
@@ -317,7 +321,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         // Re-read incoming windows after reveal/layout so a tile retired as Gone
         // during restore is never chosen over a surviving tile (#308).
         let mut live_incoming = self.workspaces.windows(workspace);
-        live_incoming.retain(|w| !set_aside_floats.contains(w) && !reveal.unreachable.contains(w));
+        live_incoming.retain(|w| {
+            !set_aside_floats.contains(w)
+                && !reveal.unreachable.contains(w)
+                && !late_floats.contains(w)
+        });
         self.record_parked_app_dialogs(departing_dialogs, &parks.done);
         let (rescued_dialogs, rescue_failed) = self.rescue_switch_modals(
             &parks.done,
@@ -493,74 +501,6 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             self.note_set_aside_tiles(workspace, released);
         }
         floats
-    }
-
-    /// Bounded wait until every incoming window's restore is confirmed by the
-    /// window server (pending restores keep their recovery frames). Slow
-    /// applications apply moves asynchronously; hiding the outgoing workspace
-    /// before they arrive would flash the bare desktop. Polling is
-    /// confirmation-only and starts immediately, so apps that move
-    /// synchronously finish without a sleep; the restore write is re-issued
-    /// only for windows that still have not arrived after
-    /// [`REVEAL_REWRITE_INTERVAL`].
-    pub(super) fn wait_for_reveal(
-        &mut self,
-        incoming: &[crate::PhysicalWindowId],
-        outputs: &macos::DisplayOutputs,
-        cancelled: &AtomicBool,
-    ) -> bool {
-        let started = self.backend.now();
-        let mut last_rewrite = started;
-        loop {
-            let pending: Vec<_> = incoming
-                .iter()
-                .filter(|window| self.parked.contains_key(window))
-                .cloned()
-                .collect();
-            if pending.is_empty() {
-                return !cancelled.load(Ordering::Acquire);
-            }
-            if self.backend.now().saturating_duration_since(started) >= REVEAL_SETTLE_LIMIT
-                || cancelled.load(Ordering::Acquire)
-            {
-                log_event!(
-                    "reveal interrupted: {} window(s) still arriving; keeping outgoing workspace",
-                    pending.len()
-                );
-                return false;
-            }
-            let Some(frames) = self.backend.window_server_frames_of(&pending) else {
-                self.backend.pause(REVEAL_POLL_INTERVAL);
-                continue;
-            };
-            let mut removed =
-                self.confirm_restored_from_frames(&pending, Some(&frames), outputs, false);
-            let now = self.backend.now();
-            if now.saturating_duration_since(last_rewrite) >= REVEAL_REWRITE_INTERVAL {
-                last_rewrite = now;
-                for window in &pending {
-                    let (Some(record), Some(target)) = (
-                        self.parked.record(window).cloned(),
-                        self.incoming_recovery_target(window, outputs),
-                    ) else {
-                        continue;
-                    };
-                    if matches!(
-                        self.write_recovery_frame(window, target),
-                        macos::ApplyOutcome::Gone
-                    ) {
-                        removed.push((window.clone(), record));
-                    }
-                }
-            }
-            self.persist_removals_or_rollback(removed);
-            if incoming
-                .iter()
-                .any(|window| self.parked.contains_key(window))
-            {
-                self.backend.pause(REVEAL_POLL_INTERVAL);
-            }
-        }
     }
 
     /// Park the window furthest back first. Hiding the front window first

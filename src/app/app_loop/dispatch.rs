@@ -141,6 +141,14 @@ impl WorkerDispatch {
         )
     }
 
+    /// A pause left windows parked and nothing but its next retry is owed.
+    pub(in crate::app) const fn is_pause_retry_due(&self) -> bool {
+        matches!(
+            self.lifecycle,
+            WorkerLifecycle::RestoreRetryDue(RestoreKind::Restore)
+        )
+    }
+
     /// A restoration is running, waiting for its retry, or owed.
     pub(in crate::app) const fn is_restoring_or_pending(&self) -> bool {
         !matches!(

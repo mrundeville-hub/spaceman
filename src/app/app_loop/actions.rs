@@ -73,6 +73,23 @@ impl MainThreadAgent {
         self.queue_arrangement();
     }
 
+    fn resume_ending_pause_retries(&mut self) {
+        let saved_retry = controls::end_pause_retries(
+            &mut self.worker,
+            &mut self.next_restore_retry,
+            self.exit_intent.is_some(),
+        );
+        // An explicit start also ends a first-run tour's hold.
+        self.startup_tiling.setup_finished();
+        crate::config::clear_paused_after_skip();
+        self.start_automatic(true);
+        if let Some(previous) = saved_retry
+            && !self.automatic
+        {
+            controls::rearm_pause_retries(&mut self.worker, &mut self.next_restore_retry, previous);
+        }
+    }
+
     pub(super) fn drain_actions(&mut self) {
         while let Ok(action) = self.actions.try_recv() {
             if self.exit_intent.is_some() {
@@ -107,7 +124,11 @@ impl MainThreadAgent {
                         "Paused · worker unavailable"
                     });
                 }
-                Action::Ui(UiAction::ToggleAutomatic) if self.worker.is_restoring_or_pending() => {
+                Action::Ui(UiAction::ToggleAutomatic)
+                    if self.worker.is_restoring_or_pending()
+                        && (self.startup_tiling.paused_after_skip()
+                            || !self.worker.is_pause_retry_due()) =>
+                {
                     status_item::set_status("Restoring windows...");
                 }
                 Action::Ui(UiAction::ToggleAutomatic)
@@ -116,18 +137,16 @@ impl MainThreadAgent {
                     self.resume_via_arrange_preview();
                 }
                 Action::Ui(UiAction::ToggleAutomatic) => {
-                    // An explicit start also ends a first-run tour's hold.
-                    self.startup_tiling.setup_finished();
-                    crate::config::clear_paused_after_skip();
-                    self.start_automatic(true);
+                    self.resume_ending_pause_retries();
                 }
-                Action::ResumeAutomatic if self.worker.is_restoring_or_pending() => {
+                Action::ResumeAutomatic
+                    if self.worker.is_restoring_or_pending()
+                        && !self.worker.is_pause_retry_due() =>
+                {
                     status_item::set_status("Restoring windows...");
                 }
                 Action::ResumeAutomatic if !self.automatic => {
-                    self.startup_tiling.setup_finished();
-                    crate::config::clear_paused_after_skip();
-                    self.start_automatic(true);
+                    self.resume_ending_pause_retries();
                 }
                 Action::ResumeAutomatic => {}
                 Action::Ui(UiAction::FinishSetup) => {

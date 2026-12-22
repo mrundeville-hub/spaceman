@@ -18,8 +18,8 @@ discards the coordinates needed to bring off-screen windows back.
 3. Quit if desired: `spaceman ctl quit`, then wait for `pgrep -x spaceman-agent` to exit.
 4. Confirm that formerly hidden windows are visible on screen before touching state files.
 
-`pause` retries failed restorations until they succeed. `quit` (and macOS logout, restart, or
-shutdown) retries for up to 15 seconds and then exits, keeping any unrestored entries in
+`pause` retries failed restorations until they succeed or tiling resumes. `quit` (and macOS logout,
+restart, or shutdown) retries for up to 15 seconds and then exits, keeping any unrestored entries in
 `parked-windows.json` for the next launch (exiting immediately if the worker thread is gone), so a
 completed quit alone does not prove every window returned; run `pause` first when confirmation
 matters. `spaceman ctl restart` and in-app `Install & restart` cancel after 45 seconds and keep
@@ -31,7 +31,8 @@ size-clamping apps still finish restoring. Parked windows that Accessibility can
 (such as on an inactive macOS Space or during display sleep) retain their recovery entries and retry
 until the window server drops the window or its app quits (sleep/lid-close and the lock screen also
 preserve workspace slots until a display has been awake and unlocked for 30 seconds of continuous
-checks, so a brief wake on the lock screen never counts toward it).
+checks, so a brief wake on the lock screen never counts toward it). A floating window like that, or
+one whose app is too slow to answer, does not roll back a switch to or from its workspace.
 
 ## After A Crash
 

@@ -680,6 +680,15 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             // server still lists honour the retry throttle instead of writing
             // to it every cycle (#844).
             _ if refuted => self.parked.restore_written(window, self.backend.now()),
+            // A float a switch went ahead without because its app does not
+            // answer (#1023) is still restoring: each retry waits out the
+            // Accessibility timeout, so keep the retry interval for it too.
+            macos::ApplyOutcome::Unavailable
+                if self.parked.is_restoring(window)
+                    && self.workspaces.floating_workspace_of(window).is_some() =>
+            {
+                self.parked.restore_written(window, self.backend.now());
+            }
             _ => {}
         }
         (outcome, refuted)
