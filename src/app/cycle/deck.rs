@@ -34,17 +34,46 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
     pub(in crate::app) fn project_deck(
         &mut self,
         workspace: WorkspaceId,
-        placements: &mut [crate::Placement],
+        placements: &mut Vec<crate::Placement>,
         settings: &Settings,
     ) {
-        let deck = self.workspaces.deck(workspace);
-        if deck == DeckMode::Split {
+        if self.workspaces.deck(workspace).is_split() {
             return;
         }
-        deck.place(placements, settings.single());
+        if let Some(strip) = self.place_deck(workspace, placements, settings) {
+            self.strip_cameras.insert(workspace, strip.camera);
+        }
         let engine = self.workspaces.engine_mut(workspace);
         for placement in placements.iter() {
             engine.record_placement_target(placement.slot, placement.frame);
+        }
+    }
+
+    /// Gives the split tree's `placements` the frames `workspace`'s deck mode shows them at,
+    /// leaving out the columns a strip has scrolled out of view. Returns that strip.
+    pub(in crate::app) fn place_deck(
+        &self,
+        workspace: WorkspaceId,
+        placements: &mut Vec<crate::Placement>,
+        settings: &Settings,
+    ) -> Option<crate::strip::StripLayout> {
+        match self.workspaces.deck(workspace) {
+            DeckMode::Split => None,
+            DeckMode::Monocle => {
+                for placement in placements {
+                    placement.frame = settings.single();
+                }
+                None
+            }
+            DeckMode::Strip => {
+                let strip = self.strip_layout(workspace, settings);
+                placements.retain_mut(|placement| {
+                    let frame = strip.frame(placement.slot);
+                    placement.frame = frame.unwrap_or(placement.frame);
+                    frame.is_some()
+                });
+                Some(strip)
+            }
         }
     }
 

@@ -34,6 +34,9 @@ Spaceman is an experimental public preview rather than a broadly qualified relea
   cannot move parked windows on an inactive Space until that Space is shown: tiled switches roll
   back, floating switches proceed while retrying once per second, and pause/quit keeps recovery
   entries until reachable.
+- **Scrolling layout and macOS Spaces:** `layout = "scrolling"` keeps the order and widths of a
+  workspace's columns only while its display stays on one macOS Space. Returning from another Space
+  lines the columns up afresh when some of them were out of view.
 - **Mission Control:** Parked windows sit just past a display's bottom corner. While Mission
   Control, App Exposé, or Show Desktop is open (and for ~0.35 s as it closes), Spaceman holds
   background layout, hover focus, drag gestures, and focused-window tile commands so overview

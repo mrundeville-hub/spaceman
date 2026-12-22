@@ -365,7 +365,7 @@ impl Workspaces {
                         .workspace
                         .slots
                         .iter()
-                        .map(|slot| SavedSlot::new(slot, engine.layout()))
+                        .map(|slot| SavedSlot::new(slot, engine))
                         .collect()
                 })
                 .collect();
@@ -427,11 +427,7 @@ impl Workspaces {
                     let target = WorkspaceId::from_index(index);
                     let target_was_empty = self.engine(target).model().workspace.slots.is_empty();
                     for saved in saved {
-                        let mut slot = saved.slot();
-                        if let crate::BindingState::Unresolved { since, .. } = &mut slot.binding {
-                            *since = 0;
-                        }
-                        self.engine_mut(target).insert_slot(slot);
+                        saved.restore_into(self.engine_mut(target));
                     }
                     if target_was_empty {
                         let monocle = pool.fullscreen_layout.get(index).copied().unwrap_or(false);
@@ -476,11 +472,7 @@ impl Workspaces {
                     continue;
                 };
                 for saved in &saved {
-                    let mut slot = saved.slot();
-                    if let crate::BindingState::Unresolved { since, .. } = &mut slot.binding {
-                        *since = 0;
-                    }
-                    self.engine_mut(workspace).insert_slot(slot);
+                    saved.restore_into(self.engine_mut(workspace));
                 }
                 let layout = saved_pool.layouts.get(index).cloned().unwrap_or_else(|| {
                     LayoutTree::weighted_flat(

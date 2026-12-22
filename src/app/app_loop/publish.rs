@@ -83,6 +83,8 @@ impl MainThreadAgent {
             self.events.invalidate();
         }
         self.swipe_scrub = settings.labs.swipe_scrub;
+        self.strip_swipes = settings.strip_swipes;
+        self.title_rules = settings.title_rules;
         let focus_cues_changed = self.focus_border != settings.labs.focus_border
             || self.dim_inactive_displays != settings.labs.dim_inactive_displays;
         self.focus_border = settings.labs.focus_border;

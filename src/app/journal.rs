@@ -7,8 +7,8 @@ use crate::journal::{
 
 use super::*;
 
-/// Arrangement checks run at most this often; each costs one window-server
-/// list copy and reuses the latest cycle's Accessibility observation.
+/// Arrangement checks run at most this often; each asks the window server for the
+/// windows it covers and reuses the latest cycle's Accessibility observation.
 pub(super) const JOURNAL_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// A full snapshot is rewritten this often so diffs never need a long replay.
 const JOURNAL_SNAPSHOT_INTERVAL: Duration = Duration::from_secs(30 * 60);
@@ -161,7 +161,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             self.journal.tracker.clear_pending();
             return;
         }
-        let Some(server_frames) = self.backend.window_server_frames() else {
+        let covered = self.journaled_windows();
+        let Some(server_frames) = self.backend.window_server_frames_of(&covered) else {
             return;
         };
         let now = self.backend.now();
@@ -200,6 +201,30 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         for event in self.journal.tracker.update(now, anomalies) {
             self.journal_event(event);
         }
+    }
+
+    /// Every window [`Self::arranged_windows`] may list.
+    fn journaled_windows(&self) -> Vec<crate::PhysicalWindowId> {
+        let observed = self
+            .journal
+            .observation
+            .iter()
+            .flat_map(|observation| &observation.applications)
+            .filter_map(|application| match application {
+                crate::AppObservation::Complete { windows, .. } => Some(windows),
+                _ => None,
+            })
+            .flatten()
+            .map(|window| window.id.clone());
+        WorkspaceId::all_slots()
+            .flat_map(|workspace| self.workspaces.engine(workspace).bound_windows())
+            .chain(
+                self.workspaces
+                    .floating_entries()
+                    .map(|(window, _)| window.clone()),
+            )
+            .chain(observed)
+            .collect()
     }
 
     pub(super) fn arranged_windows(

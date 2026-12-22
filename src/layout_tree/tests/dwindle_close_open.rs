@@ -20,7 +20,11 @@ fn dwindle_ignores_a_stale_fit_when_a_tile_closes_as_another_opens() {
     assert!(tree.sync_near(Axis::Horizontal, &pair, None, dwindle, output));
     // A's minimum leaves B a narrow, portrait-shaped tile on display.
     let shown = tree
-        .fitted(output, &HashMap::from([(SlotId(1), (1800, 0))]))
+        .fitted(
+            output,
+            &HashMap::from([(SlotId(1), (1800, 0))]),
+            crate::config::LayoutMode::Dwindle,
+        )
         .expect("A's minimum narrows B");
     let narrow = shown
         .placements(output)

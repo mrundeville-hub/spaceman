@@ -171,6 +171,10 @@ struct RawSettings {
     #[serde(default)]
     single_window_max_height: i64,
     #[serde(default)]
+    single_window_width_builtin: i64,
+    #[serde(default)]
+    single_window_width_external: i64,
+    #[serde(default)]
     workspace_order: Vec<WorkspaceId>,
     #[serde(default)]
     gaps: RawGaps,
@@ -195,6 +199,8 @@ impl Default for RawSettings {
             float_new_windows: false,
             single_window_max_width: 0,
             single_window_max_height: 0,
+            single_window_width_builtin: 0,
+            single_window_width_external: 0,
             workspace_order: Vec::new(),
             gaps: RawGaps::default(),
         }
@@ -231,6 +237,14 @@ impl RawSettings {
             (
                 SpacingKey::SingleWindowMaxHeight,
                 Some(self.single_window_max_height),
+            ),
+            (
+                SpacingKey::SingleWindowWidthBuiltin,
+                Some(self.single_window_width_builtin),
+            ),
+            (
+                SpacingKey::SingleWindowWidthExternal,
+                Some(self.single_window_width_external),
             ),
         ] {
             let value = match value {
@@ -648,6 +662,7 @@ impl Config {
         workspaces: &mut Workspaces,
         keeps_front: impl Fn(WorkspaceId, &DisplaySelector, &DisplaySelector) -> bool,
     ) {
+        workspaces.set_scrolling(self.layout() == LayoutMode::Scrolling);
         let named: HashSet<_> = self.named_workspaces().collect();
         workspaces.retain_named(|workspace| named.contains(&workspace));
         workspaces.set_per_display_with(self.settings.per_display_workspaces, |ws| {

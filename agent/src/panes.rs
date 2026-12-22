@@ -246,8 +246,14 @@ pub(crate) const SCENES: &[Scene] = &[
                 right: 8,
                 single_window_max_width: 1680,
                 single_window_max_height: 0,
+                single_window_width_builtin: 80,
+                single_window_width_external: 60,
             });
         });
+    }),
+    ("layout-scrolling", |ui| {
+        reset_fixture(ui, Pane::Layout);
+        ui.edit(|doc| doc.set_layout(spaceman::config::LayoutMode::Scrolling));
     }),
     ("workspaces", |ui| reset_fixture(ui, Pane::Workspaces)),
     ("workspaces-launch", |ui| {

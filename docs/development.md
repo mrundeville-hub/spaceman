@@ -14,6 +14,7 @@ Each install restores parked windows (up to 60 s, aborting the swap on timeout),
 `/Applications/Spaceman.app`, and resumes tiling. `scripts/install-app.sh --bundle PATH --wait-idle
 SECS` waits for keyboard and mouse idle first; LaunchAgent `anomaly.spaceman.updater`
 (`scripts/spaceman-updater`, installed via `scripts/install-updater`) uses it to follow `dev`.
+`scripts/update` does the same once, right away: it builds `origin/dev` in the updater's worktree.
 
 ## Verify
 

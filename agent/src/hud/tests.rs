@@ -217,9 +217,10 @@ fn the_layouts_row_is_as_wide_as_the_prototype_s() {
             .collect();
         let (_, width) = grow::rest(&entries, Some(id(1)), false);
         let n = f32::from(count);
-        // `24 + w * (1 + (n - 1) * small) + gap * (n - 1)`, inside the capsule's border.
-        let expected =
-            24.0 + grow::SCREEN_W * (1.0 + (n - 1.0) * grow::SMALL) + grow::GAP * (n - 1.0);
+        // `2 * edge + w * (1 + (n - 1) * small) + gap * (n - 1)`, inside the capsule's border.
+        let expected = 2.0 * grow::EDGE
+            + grow::SCREEN_W * (1.0 + (n - 1.0) * grow::SMALL)
+            + grow::GAP * (n - 1.0);
         assert!(
             (width - expected).abs() < 0.01,
             "{count}: {width} vs {expected}"

@@ -14,29 +14,26 @@ use super::{
 use crate::{Ui, controls::Paint};
 
 /// The workspace showing; the other draws at `SMALL` of it.
-const SCREEN_W: f32 = 50.0;
-const SCREEN_H: f32 = 31.0;
-const SMALL: f32 = 0.62;
-const GAP: f32 = 6.0;
+const SCREEN_W: f32 = 52.0;
+const SCREEN_H: f32 = 26.0;
+const SMALL: f32 = 0.7;
+const GAP: f32 = 9.0;
+/// The marker's reach past the screen showing, and the capsule's past the marker: all three are
+/// pills round one centre.
+const PAD: f32 = 3.5;
 /// From the capsule's inside edge to the first screen.
-const EDGE: f32 = 6.0;
-/// The marker's reach past the screen showing.
-const PAD: f32 = 2.5;
-const HUD_H: f32 = SCREEN_H + 2.0 * PAD + 6.0;
+const EDGE: f32 = 2.0 * PAD;
+const HUD_H: f32 = SCREEN_H + 4.0 * PAD;
 const HUD_W: f32 = 2.0 * EDGE + SCREEN_W * (1.0 + SMALL) + GAP;
 /// From the bottom of the desktop.
 const REST: f32 = 9.0;
-const DIM: f32 = 0.5;
-const INSET: f32 = 2.0;
+const DIM: f32 = 0.6;
 const TILE_GAP: f32 = 0.7;
 const ICON_MAX: f32 = 14.0;
 /// Fullscreen Layout's window behind, beside the one in front.
 const BEHIND_SCALE: f32 = 0.62;
 const BEHIND_OPACITY: f32 = 0.55;
 const BEHIND_GAP: f32 = 2.0;
-/// How far the tile behind shows above the one in front, and how far it is inset each side.
-const PEEK: f32 = 2.2;
-const PEEK_INSET: f32 = 4.0;
 
 /// Sizes, places and brightness spring together, so the row stays one row mid-flight.
 const GROW: Spring = Spring::new(0.3, 0.0);
@@ -67,7 +64,7 @@ pub(super) fn hud(ui: &Ui, p: Paint, demo: Demo, still: bool) -> El {
         })
         .absolute(marker_x - PAD, (HUD_H - SCREEN_H) / 2.0 - PAD)
         .size(SCREEN_W + 2.0 * PAD, SCREEN_H + 2.0 * PAD)
-        .radius(5.5)
+        .radius(SCREEN_H / 2.0 + PAD)
         .fill(Color::WHITE.alpha(0.1))
         .border(p.hair, Color::WHITE.alpha(0.18))
         .transition(Transition::opacity().springs(SETTLE));
@@ -84,7 +81,7 @@ pub(super) fn hud(ui: &Ui, p: Paint, demo: Demo, still: bool) -> El {
         .key("hud")
         .absolute((DESKTOP_W - HUD_W) / 2.0, DESKTOP_H - REST - HUD_H)
         .size(HUD_W, HUD_H)
-        .radius(9.0)
+        .radius(HUD_H / 2.0)
         .fill(oklch(0.2, 0.004, 285.0).alpha(0.9))
         .backdrop_blur(6.0)
         .border(p.hair, Color::WHITE.alpha(0.16))
@@ -116,28 +113,24 @@ pub(super) fn hud(ui: &Ui, p: Paint, demo: Demo, still: bool) -> El {
 fn screen(ui: &Ui, p: Paint, demo: Demo, index: usize, still: bool) -> El {
     let desk = demo.desk(index);
     let frames = demo::frames(desk);
-    let inner_w = SCREEN_W - 2.0 * INSET;
-    let inner_h = SCREEN_H - 2.0 * INSET;
+    // Half a gap past the screen all round, so its own edge cuts the outer corners.
+    let inner_w = SCREEN_W + 2.0 * TILE_GAP;
+    let inner_h = SCREEN_H + 2.0 * TILE_GAP;
     let place = |frame: Frame| {
-        let (x, y, w, h) = (
-            INSET + frame.x * inner_w + TILE_GAP,
-            INSET + frame.y * inner_h + TILE_GAP,
+        (
+            frame.x * inner_w,
+            frame.y * inner_h,
             frame.w * inner_w - 2.0 * TILE_GAP,
             frame.h * inner_h - 2.0 * TILE_GAP,
-        );
-        match frame.pose {
-            Pose::Behind => (x + PEEK_INSET, y, w - 2.0 * PEEK_INSET, h),
-            _ if desk.mode == demo::Mode::Fullscreen => (x, y + PEEK, w, h - PEEK),
-            _ => (x, y, w, h),
-        }
+        )
     };
-    let icon_size = |w: f32, h: f32| ICON_MAX.min(w.min(h) - 3.0).max(4.0);
+    let icon_size = |w: f32, h: f32| ICON_MAX.min(w.min(h) - 5.0).max(4.0);
     let mut base = el()
         .key(format!("hws{index}"))
         .size(SCREEN_W, SCREEN_H)
-        .radius(3.5)
-        .fill(Color::WHITE.alpha(0.05))
-        .border(p.hair, Color::WHITE.alpha(0.22));
+        .radius(SCREEN_H / 2.0)
+        .clip_rounded(SCREEN_H / 2.0)
+        .fill(Color::WHITE.alpha(if index == demo.workspace() { 0.0 } else { 0.1 }));
     // The window behind first, so the focused one draws over it.
     for slot in [1 - desk.focus, desk.focus] {
         let bundle = APPS[index][slot];
@@ -148,7 +141,7 @@ fn screen(ui: &Ui, p: Paint, demo: Demo, index: usize, still: bool) -> El {
             .key(format!("t-{bundle}"))
             .absolute(x, y)
             .size(w, h)
-            .radius(if lifted { 2.5 } else { 2.0 });
+            .radius(if lifted { h / 2.0 } else { 3.0 });
         tile = match frame.pose {
             Pose::Lifted => tile
                 .fill(oklch(0.4, 0.008, 265.0))
@@ -159,8 +152,9 @@ fn screen(ui: &Ui, p: Paint, demo: Demo, index: usize, still: bool) -> El {
                     color: Color::BLACK.alpha(0.6),
                     ..Shadow::default()
                 }),
-            Pose::Behind => tile.fill(Color::WHITE.alpha(0.07)),
-            Pose::Tiled => tile.fill(Color::WHITE.alpha(0.12)),
+            // Fullscreen Layout divides nothing: the screen itself is the window.
+            _ if desk.mode == demo::Mode::Fullscreen => tile.fill(Color::WHITE.alpha(0.0)),
+            Pose::Behind | Pose::Tiled => tile.fill(Color::WHITE.alpha(0.13)),
         };
         // Its icon: in the middle of its tile, or in Fullscreen Layout one row of the window
         // in front at full size and the one behind it smaller and dimmer.

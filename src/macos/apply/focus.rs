@@ -12,7 +12,7 @@ use crate::PhysicalWindowId;
 use super::{WindowAccessError, evict_managed_app, single_window, with_managed_window_result};
 use crate::macos::{
     ax::{application_element, set_attribute, window_frame},
-    frontmost_application, process_incarnation_matches, running_application,
+    focused_window, frontmost_application, process_incarnation_matches, running_application,
 };
 
 const FRONTMOST_POLL: Duration = Duration::from_millis(10);
@@ -33,7 +33,21 @@ pub fn focus_window(id: &PhysicalWindowId) -> bool {
         || focus_app_once(id),
         || frontmost_application().is_some_and(|app| app.pid == id.app.pid),
         std::thread::sleep,
-    )
+    ) || took_focus_anyway(|| focused_window().as_ref() == Some(id), std::thread::sleep)
+}
+
+/// Some apps answer `AXRaise` with an error although the window took focus, so a
+/// refusal counts only once the window still lacks it a moment later.
+fn took_focus_anyway(
+    mut is_focused: impl FnMut() -> bool,
+    mut sleep: impl FnMut(Duration),
+) -> bool {
+    (0..FRONTMOST_REASSERT_EVERY).any(|_| {
+        is_focused() || {
+            sleep(FRONTMOST_POLL);
+            false
+        }
+    })
 }
 
 pub fn raise_window(id: &PhysicalWindowId) -> bool {
@@ -302,7 +316,7 @@ mod tests {
     use super::{
         AppFocus, FRONTMOST_POLL, FRONTMOST_REASSERTS, SingleWindowFocus, WindowAccessError,
         confirm_frontmost, focus_sequence, focus_window_with, interpret_main_preflight,
-        single_window_sequence,
+        single_window_sequence, took_focus_anyway,
     };
 
     #[test]
@@ -542,6 +556,16 @@ mod tests {
             |_| {},
         ));
         assert_eq!(*polls.borrow(), 2);
+    }
+
+    #[test]
+    fn a_refused_raise_is_no_failure_once_the_window_has_focus() {
+        let polls = RefCell::new(0);
+        assert!(took_focus_anyway(
+            || *polls.borrow() == 2,
+            |_| *polls.borrow_mut() += 1
+        ));
+        assert!(!took_focus_anyway(|| false, |_| {}));
     }
 
     #[test]

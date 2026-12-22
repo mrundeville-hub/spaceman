@@ -36,6 +36,8 @@ pub struct Engine {
     /// Slots in the order they last had focus, most recent first, kept only in
     /// memory. A native tab keeps its slot, so it keeps its place here.
     focus_order: Vec<crate::SlotId>,
+    /// Column widths picked in the scrolling layout, in percent of the display.
+    column_widths: std::collections::HashMap<crate::SlotId, u8>,
     evidence: ReconciliationEvidence,
     recalled_tiles:
         std::collections::HashMap<PhysicalWindowId, crate::window_memory::RememberedTile>,
@@ -57,6 +59,7 @@ pub(crate) struct LayoutSnapshot {
 struct DisplayFit {
     output: crate::Rect,
     minimums: std::collections::HashMap<crate::SlotId, (i32, i32)>,
+    mode: LayoutMode,
     tree: Option<LayoutTree>,
 }
 
@@ -371,6 +374,7 @@ impl Engine {
         let slot_id = slot.id;
         // A tile arriving here has not had focus here, whatever its ID ranked before.
         self.focus_order.retain(|&id| id != slot_id);
+        self.column_widths.remove(&slot_id);
         self.model.workspace.slots.push(slot);
         if let Some(tile) = recalled
             && self.layout.insert_remembered(slot_id, tile, slot_bundles)
@@ -380,6 +384,18 @@ impl Engine {
             self.sync_layout(anchor, mode, output);
         }
         self.invalidate_layout();
+    }
+
+    /// The width picked for `slot`'s column, if any.
+    pub(crate) fn column_width(&self, slot: crate::SlotId) -> Option<u8> {
+        self.column_widths.get(&slot).copied()
+    }
+
+    pub(crate) fn set_column_width(&mut self, slot: crate::SlotId, percent: Option<u8>) {
+        match percent {
+            Some(percent) => drop(self.column_widths.insert(slot, percent)),
+            None => drop(self.column_widths.remove(&slot)),
+        }
     }
 
     /// The slot a newly adopted window is inserted next to.
@@ -461,7 +477,7 @@ impl Engine {
     ) -> Vec<Placement> {
         let slots = self.slot_minimums(settings, minimums);
         let fitted = (!slots.is_empty())
-            .then(|| layout.fitted(settings.canvas(), &slots))
+            .then(|| layout.fitted(settings.canvas(), &slots, settings.layout))
             .flatten();
         placements_for(fitted.as_ref().unwrap_or(layout), &self.model, settings)
     }
@@ -527,18 +543,20 @@ impl Engine {
         if slots.is_empty() {
             return self.fit.take().is_some_and(|fit| fit.tree.is_some());
         }
+        let mode = settings.layout;
         if self
             .fit
             .as_ref()
-            .is_some_and(|fit| fit.output == output && fit.minimums == slots)
+            .is_some_and(|fit| fit.output == output && fit.minimums == slots && fit.mode == mode)
         {
             return false;
         }
-        let tree = self.layout.fitted(output, &slots);
+        let tree = self.layout.fitted(output, &slots, mode);
         let changed = self.fit.as_ref().and_then(|fit| fit.tree.as_ref()) != tree.as_ref();
         self.fit = Some(DisplayFit {
             output,
             minimums: slots,
+            mode,
             tree,
         });
         changed

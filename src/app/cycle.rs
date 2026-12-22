@@ -204,6 +204,12 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 self.record_focused_workspace(workspace);
             }
         }
+        if !suppressed
+            && focused_is_frontmost
+            && let Some(focused) = self.effective_focus(focused.clone())
+        {
+            self.scroll_to(&focused);
+        }
         if focused.is_none() {
             self.settle_empty_desktop_click(&visible, &outputs);
         }
@@ -461,6 +467,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             screen,
             affinity_policy,
         );
+        self.observe_hidden_columns(workspace, &mut scoped_observation, onscreen_frames);
         let mut settings = self.layout_settings(output);
         self.guard_omitted_windows_with_cache(
             workspace,
@@ -588,6 +595,17 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         if !inserted.is_empty() && self.workspaces.deck(workspace).is_monocle() {
             *fullscreen_hud = Some(workspace);
+        }
+        // Scroll to a new column now: focus is on its way there if not there already.
+        if self.workspaces.deck(workspace).is_strip()
+            && let Some(column) = inserted
+                .iter()
+                .copied()
+                .find(|window| pre_focus == Some(*window))
+                .or_else(|| inserted.last().copied())
+            && pre_focus.is_none_or(|focused| focused.app == column.app)
+        {
+            self.workspaces.remember_focus(workspace, column);
         }
         let bound: HashSet<_> = self
             .workspaces
@@ -725,6 +743,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 .refit_minimum_sizes(workspace, output, results, cancelled)
                 .map_or(initially_failed, |status| status.failed);
         }
+        *failed += self.park_hidden_columns(workspace, output);
         Ok(())
     }
 

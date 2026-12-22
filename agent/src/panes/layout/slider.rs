@@ -1,4 +1,4 @@
-//! A points slider for one spacing value. Dragging only redraws the preview; letting go saves
+//! A slider for one spacing value, in points or percent. Dragging only redraws the preview; letting go saves
 //! `config.toml` once, and the arrow keys step and save a point at a time.
 
 use rune::{Align, Drag, El, Phase, Tx, el, row, text};
@@ -18,6 +18,20 @@ pub(super) struct Channel {
     pub get: fn(&Spacing) -> i32,
     pub set: fn(Spacing, i32) -> Spacing,
     pub max: i32,
+    /// The value as the slider shows and speaks it.
+    pub readout: fn(i32) -> String,
+}
+
+pub(super) fn points(value: i32) -> String {
+    format!("{value} px")
+}
+
+pub(super) fn percent(value: i32) -> String {
+    if value == 0 {
+        "Off".to_owned()
+    } else {
+        format!("{value}%")
+    }
 }
 
 /// The spacing on screen: a drag in progress, else what the file holds.
@@ -68,7 +82,7 @@ pub(super) fn slider(p: Paint, key: &str, label: &str, value: i32, channel: Chan
         .key(key)
         .role("slider")
         .label(label)
-        .a11y_value(format!("{value} px"))
+        .a11y_value((channel.readout)(value))
         .range_value(f64::from(value), 0.0, f64::from(channel.max.max(value)))
         .range_step(1.0)
         .size(WIDTH, HEIGHT)
@@ -103,7 +117,7 @@ pub(super) fn slider(p: Paint, key: &str, label: &str, value: i32, channel: Chan
         .center_y()
         .child(bar)
         .child(
-            text(format!("{value} px"))
+            text((channel.readout)(value))
                 .key("readout")
                 .font(p.tabular(p.meta()))
                 .color(p.muted())

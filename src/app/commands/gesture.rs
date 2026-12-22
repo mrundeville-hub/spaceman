@@ -43,8 +43,8 @@ impl GestureOverlay {
         if workspaces.workspace_of(&self.window) != Some(self.workspace) {
             return None;
         }
-        let source_is_monocle = workspaces.deck(self.workspace).is_monocle();
-        if !source_is_monocle && *started_in_fullscreen {
+        let source_is_split = workspaces.deck(self.workspace).is_split();
+        if source_is_split && *started_in_fullscreen {
             return None;
         }
         let source_resolved = visible
@@ -54,7 +54,7 @@ impl GestureOverlay {
             .iter()
             .find(|resolved| resolved.display_id == outline.display_id)?;
         if outline.display_id == source_resolved.display_id {
-            if source_is_monocle || workspaces.engine(self.workspace).layout() != layout {
+            if !source_is_split || workspaces.engine(self.workspace).layout() != layout {
                 return None;
             }
         } else {
@@ -114,9 +114,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                     .workspaces
                     .engine(overlay.workspace)
                     .placements(&settings);
-                self.workspaces
-                    .deck(overlay.workspace)
-                    .place(&mut placements, settings.single());
+                self.place_deck(overlay.workspace, &mut placements, &settings);
                 let _ = self.backend.apply_managed_during_drag(
                     &placements,
                     &settings,
@@ -275,9 +273,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         dragged: &crate::PhysicalWindowId,
         cancelled: &AtomicBool,
     ) -> usize {
-        self.workspaces
-            .deck(workspace)
-            .place(&mut placements, settings.single());
+        self.place_deck(workspace, &mut placements, settings);
         let results =
             self.backend
                 .apply_managed_during_drag(&placements, settings, dragged, cancelled);
@@ -308,9 +304,9 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         }
         let output = output_for(&self.workspaces, workspace, &outputs);
         let settings = self.layout_settings(output);
-        if self.workspaces.deck(workspace).is_monocle() {
-            // Fullscreen Layout has no split to resize: the tile keeps its
-            // display-sized frame once the button is released.
+        if !self.workspaces.deck(workspace).is_split() {
+            // Fullscreen Layout and a strip have no split to resize: the tile gets
+            // its own frame back once the button is released.
             let prev_failed = self.take_and_restore_superseded_gesture(
                 (!preview).then_some(workspace),
                 preview,

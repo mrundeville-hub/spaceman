@@ -60,7 +60,8 @@ atomic replacement; review before sharing):
 
 - `config.toml`: user configuration
 - `workspace-state.json`: active/previous workspaces, display-UUID lanes, logical slots, focus
-  intent, Fullscreen Layout, floating/pinned ownership, and split trees (no titles)
+  intent, Fullscreen Layout, floating/pinned ownership, split trees, and scrolling column widths
+  (no titles)
 - `parked-windows.json`: physical process/window IDs and original recovery frames (no titles)
 - `window-memory.json` (`0600`): per-bundle remembered workspace, float state, frame, split
   neighbors/weights, and (for multi-window apps only) local title and `AXDocument` path

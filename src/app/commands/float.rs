@@ -210,7 +210,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             canvas,
             anchor,
         );
-        if self.workspaces.deck(workspace).is_monocle() {
+        if !self.workspaces.deck(workspace).is_split() {
             self.workspaces.remember_focus(workspace, &window);
         }
         let mut status = self.relayout_persist(workspace, outputs, cancelled)?;

@@ -8,7 +8,6 @@ mod events;
 mod keys;
 mod observe;
 mod option_click;
-#[cfg(feature = "motion")]
 mod presenter;
 pub mod secure_input;
 pub(crate) mod spaces;
@@ -21,6 +20,7 @@ mod tests;
 mod window_attributes;
 
 use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
@@ -43,7 +43,7 @@ pub use apply::{
 pub use ax::{
     CLICK_THROUGH_OVERLAY_LEVEL, GHOST_OVERLAY_LEVEL, hover_window_at, mission_control_active,
     onscreen_window_frames, onscreen_window_order, window_server_frame, window_server_frames,
-    windows_at_point,
+    window_server_frames_of, windows_at_point,
 };
 #[cfg(feature = "motion")]
 pub use display_link::{DisplayFrame, DisplayLink, DisplayLinkError};
@@ -54,9 +54,8 @@ pub use displays::{
 pub use events::WindowEventMonitor;
 pub use keys::{KeyEvent, KeyMonitor, TapDisabled, key_press};
 pub use option_click::OptionClickGuard;
-#[cfg(feature = "motion")]
 pub use presenter::{
-    AppSink, AxBackend, EnhancedUi, InteractivePresenter, PresenterBackend, PresenterStats,
+    AppSink, AxBackend, EnhancedUi, InteractivePresenter, Point, PresenterBackend, PresenterStats,
     WriteOutcome,
 };
 pub use spaces::{
@@ -431,6 +430,16 @@ pub fn recent_input() -> RecentInput {
     }
 }
 
+/// How long ago the keyboard, mouse or trackpad last sent anything.
+#[must_use]
+pub fn since_any_input() -> Duration {
+    // `kCGAnyInputEventType`, which the bindings leave out.
+    let any = CGEventType(u32::MAX);
+    let state = CGEventSourceStateID::CombinedSessionState;
+    let seconds = CGEventSource::seconds_since_last_event_type(state, any);
+    Duration::try_from_secs_f64(seconds).unwrap_or_default()
+}
+
 #[must_use]
 pub fn mouse_position() -> Option<(i32, i32)> {
     let event = CGEvent::new(None)?;
@@ -530,15 +539,16 @@ pub struct ModalWindowCandidate {
 }
 
 /// Visible-alpha windows on layers 0, 3 (JetBrains `JDialog`), and 8 (AppKit modal panels)
-/// across all running non-prohibited applications.
+/// of the running non-prohibited applications among `pids`.
 #[must_use]
-pub fn modal_window_candidates() -> Option<Vec<ModalWindowCandidate>> {
+pub fn modal_window_candidates(pids: &HashSet<i32>) -> Option<Vec<ModalWindowCandidate>> {
     autoreleasepool(|_| {
         let windows = modal_window_server_windows()?;
         let mut apps: HashMap<i32, Option<AppInstanceId>> = HashMap::new();
         let mut candidates = Vec::new();
         for window in windows {
-            if window.pid <= 0 {
+            // Looking an application up asks LaunchServices, so only those wanted are.
+            if window.pid <= 0 || !pids.contains(&window.pid) {
                 continue;
             }
             let app = apps.entry(window.pid).or_insert_with(|| {

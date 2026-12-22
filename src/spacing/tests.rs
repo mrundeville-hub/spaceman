@@ -18,8 +18,7 @@ fn spacing(inner: i32, [top, bottom, left, right]: [i32; 4]) -> Spacing {
         bottom,
         left,
         right,
-        single_window_max_width: 0,
-        single_window_max_height: 0,
+        ..Spacing::NONE
     }
 }
 
@@ -239,6 +238,30 @@ fn a_height_cap_centers_the_lone_tile_on_both_axes() {
         ..Spacing::NONE
     });
     assert_eq!(past.single(), OUTPUT);
+}
+
+#[test]
+fn each_kind_of_display_has_its_own_lone_window_percentage() {
+    let base = Spacing {
+        single_window_max_width: 900,
+        single_window_width_builtin: 50,
+        ..spacing(0, [0, 0, 100, 100])
+    };
+    let width = |spacing: Spacing, builtin| {
+        Settings::for_output(OUTPUT)
+            .spaced(spacing.on_display(OUTPUT, builtin))
+            .single()
+            .width
+    };
+    // Half of the usable 800; external displays have none, so theirs is capped in points.
+    assert_eq!((width(base, true), width(base, false)), (400, 800));
+    let external = |percent| Spacing {
+        single_window_width_external: percent,
+        ..base
+    };
+    assert_eq!(width(external(75), false), 600);
+    assert_eq!(width(external(100), false), 800);
+    assert_eq!(width(external(1), false), MIN_SINGLE);
 }
 
 fn window(id: u32) -> PhysicalWindowId {

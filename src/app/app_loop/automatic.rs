@@ -112,15 +112,10 @@ impl MainThreadAgent {
             self.gesture_tracker.observe_point_at(point, Instant::now());
         }
         if !expose_active && self.mouse_was_down && !mouse_down {
-            let frames = self
+            if let Some(gesture) = self
                 .gesture_tracker
-                .is_active()
-                .then(macos::window_server_frames)
-                .flatten();
-            if let Some(gesture) = self.gesture_tracker.finish(
-                |window| frames.as_ref()?.get(&window.window_id).copied(),
-                pointer,
-            ) {
+                .finish(macos::window_server_frame, pointer)
+            {
                 self.queue_worker_input(QueuedInput::Gesture(gesture));
             }
             self.events.invalidate();
@@ -170,7 +165,8 @@ impl MainThreadAgent {
                 if window_created {
                     self.opening_until = Some(now + WINDOW_OPENING_SETTLE);
                 }
-                let event_dirty = (window_created || activation_ready) && self.events.take_dirty();
+                let event_dirty = (window_created || activation_ready)
+                    && self.events.take_dirty(self.title_rules);
                 if window_created || event_dirty {
                     self.last_activity = now;
                 }
@@ -324,6 +320,7 @@ impl MainThreadAgent {
                 || self.gesture_tracker.is_active()
                 || self.worker_gesture_in_flight
                 || self.active_scrub.is_some()
+                || self.strip_swipe.is_some()
                 || self.command_tab.switcher.is_active()
                 || overlay.is_armed()
                 || overlay.is_shown()
@@ -340,6 +337,20 @@ impl MainThreadAgent {
             recent_activity,
             self.focus_follows_mouse,
         )
+    }
+
+    /// How long the host waits before the next tick, given this tick's `timer_tolerance`.
+    #[must_use]
+    pub fn tick_interval(&self, tolerance: Duration) -> Duration {
+        select_tick_interval(tolerance, macos::since_any_input)
+    }
+}
+
+fn select_tick_interval(tolerance: Duration, since_input: impl FnOnce() -> Duration) -> Duration {
+    if tolerance == IDLE_TIMER_TOLERANCE && since_input() >= RECENT_ACTIVITY {
+        IDLE_TICK_INTERVAL
+    } else {
+        TICK_INTERVAL
     }
 }
 
@@ -598,5 +609,21 @@ mod tests {
             IDLE_TIMER_TOLERANCE
         );
         assert!(IDLE_TIMER_TOLERANCE <= TICK_INTERVAL / 2);
+    }
+
+    #[test]
+    fn ticks_slow_down_only_when_nothing_runs_and_nobody_touches_the_mac() {
+        let interval = |tolerance, since_input| select_tick_interval(tolerance, || since_input);
+        assert_eq!(
+            interval(IDLE_TIMER_TOLERANCE, RECENT_ACTIVITY),
+            IDLE_TICK_INTERVAL
+        );
+        assert_eq!(
+            interval(IDLE_TIMER_TOLERANCE, Duration::from_secs(1)),
+            TICK_INTERVAL
+        );
+        for tolerance in [Duration::ZERO, ACTIVE_TIMER_TOLERANCE] {
+            assert_eq!(interval(tolerance, Duration::MAX), TICK_INTERVAL);
+        }
     }
 }

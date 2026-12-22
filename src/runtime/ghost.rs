@@ -263,18 +263,20 @@ impl Engine {
         if slots.is_empty() {
             return Some(stage.fit.take().is_some_and(|fit| fit.tree.is_some()));
         }
+        let mode = settings.layout;
         if stage
             .fit
             .as_ref()
-            .is_some_and(|fit| fit.output == output && fit.minimums == slots)
+            .is_some_and(|fit| fit.output == output && fit.minimums == slots && fit.mode == mode)
         {
             return Some(false);
         }
-        let tree = stage.layout.fitted(output, &slots);
+        let tree = stage.layout.fitted(output, &slots, mode);
         let changed = stage.fit.as_ref().and_then(|fit| fit.tree.as_ref()) != tree.as_ref();
         stage.fit = Some(DisplayFit {
             output,
             minimums: slots,
+            mode,
             tree,
         });
         Some(changed)

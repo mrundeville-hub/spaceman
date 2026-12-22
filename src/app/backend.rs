@@ -33,6 +33,18 @@ pub(super) trait WorkspaceBackend {
     fn pause(&mut self, duration: Duration) {
         thread::sleep(duration);
     }
+    /// Newer input is waiting for the worker.
+    fn input_waiting(&self) -> bool {
+        false
+    }
+    /// Whether windows jump where nobody's fingers move them: the system's Reduce motion.
+    fn reduces_motion(&self) -> bool {
+        false
+    }
+    /// What slides windows as a strip scrolls.
+    fn glider(&mut self) -> Option<&mut dyn strip::Glider> {
+        None
+    }
     fn snapshot(
         &mut self,
         cycle: u64,
@@ -76,8 +88,12 @@ pub(super) trait WorkspaceBackend {
         &mut self,
         window: &crate::PhysicalWindowId,
     ) -> Result<crate::Rect, macos::WindowAccessError>;
-    /// Visible-alpha window-server entries on layers 0, 3, and 8 for off-screen modal rescue.
-    fn modal_window_candidates(&mut self) -> Option<Vec<macos::ModalWindowCandidate>> {
+    /// Visible-alpha window-server entries on layers 0, 3, and 8 of the applications in `pids`,
+    /// for off-screen modal rescue.
+    fn modal_window_candidates(
+        &mut self,
+        _pids: &HashSet<i32>,
+    ) -> Option<Vec<macos::ModalWindowCandidate>> {
         None
     }
     /// Frame and layer of `window` if it is visible-alpha on a modal-rescue layer (0, 3, 8).
@@ -109,6 +125,14 @@ pub(super) trait WorkspaceBackend {
     /// Authoritative window-server frames for all windows in one snapshot.
     /// Use for per-cycle checks instead of repeated single-window queries.
     fn window_server_frames(&mut self) -> Option<HashMap<u32, crate::Rect>>;
+    /// Authoritative window-server frames that include those of `windows`, much cheaper than
+    /// all of them. A window missing here is missing from the full list too.
+    fn window_server_frames_of(
+        &mut self,
+        _windows: &[crate::PhysicalWindowId],
+    ) -> Option<HashMap<u32, crate::Rect>> {
+        self.window_server_frames()
+    }
     /// Window-server frames for windows currently on screen; proves a window
     /// still exists when an Accessibility snapshot omits it.
     fn onscreen_window_frames(&mut self) -> Option<HashMap<u32, crate::Rect>>;
@@ -275,12 +299,14 @@ pub(super) trait WorkspaceBackend {
 
 pub(super) struct MacWorkspaceBackend {
     writer: StateWriter,
+    presenter: macos::InteractivePresenter,
 }
 
 impl MacWorkspaceBackend {
     pub(super) fn new() -> Self {
         Self {
             writer: StateWriter::spawn(),
+            presenter: macos::InteractivePresenter::new(),
         }
     }
 
@@ -306,6 +332,18 @@ impl MacWorkspaceBackend {
 impl WorkspaceBackend for MacWorkspaceBackend {
     fn now(&self) -> Instant {
         Instant::now()
+    }
+
+    fn input_waiting(&self) -> bool {
+        strip::INPUT_WAITING.load(Ordering::Acquire)
+    }
+
+    fn reduces_motion(&self) -> bool {
+        strip::reduces_motion()
+    }
+
+    fn glider(&mut self) -> Option<&mut dyn strip::Glider> {
+        Some(&mut self.presenter)
     }
 
     fn snapshot(
@@ -359,8 +397,11 @@ impl WorkspaceBackend for MacWorkspaceBackend {
         macos::frame(window)
     }
 
-    fn modal_window_candidates(&mut self) -> Option<Vec<macos::ModalWindowCandidate>> {
-        macos::modal_window_candidates()
+    fn modal_window_candidates(
+        &mut self,
+        pids: &HashSet<i32>,
+    ) -> Option<Vec<macos::ModalWindowCandidate>> {
+        macos::modal_window_candidates(pids)
     }
 
     fn modal_window_frame(
@@ -383,6 +424,13 @@ impl WorkspaceBackend for MacWorkspaceBackend {
 
     fn window_server_frames(&mut self) -> Option<HashMap<u32, crate::Rect>> {
         macos::window_server_frames()
+    }
+
+    fn window_server_frames_of(
+        &mut self,
+        windows: &[crate::PhysicalWindowId],
+    ) -> Option<HashMap<u32, crate::Rect>> {
+        macos::window_server_frames_of(windows)
     }
 
     fn onscreen_window_frames(&mut self) -> Option<HashMap<u32, crate::Rect>> {

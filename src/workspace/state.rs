@@ -14,14 +14,18 @@ use super::{DisplaySelector, WorkspaceId};
 pub(crate) struct SavedSlot {
     pub(crate) id: crate::SlotId,
     pub(crate) weight: u32,
+    /// The width picked for its column in the scrolling layout, in percent of the display.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) column_width: Option<u8>,
     pub(crate) binding: crate::BindingState,
 }
 
 impl SavedSlot {
-    pub(crate) fn new(slot: &crate::Slot, layout: &crate::layout_tree::LayoutTree) -> Self {
+    pub(crate) fn new(slot: &crate::Slot, engine: &crate::Engine) -> Self {
         Self {
             id: slot.id,
-            weight: layout.weight(slot.id).unwrap_or(1),
+            weight: engine.layout().weight(slot.id).unwrap_or(1),
+            column_width: engine.column_width(slot.id),
             binding: slot.binding.clone(),
         }
     }
@@ -30,6 +34,23 @@ impl SavedSlot {
         crate::Slot {
             id: self.id,
             binding: self.binding.clone(),
+        }
+    }
+
+    /// Puts this tile back in `engine`, its width in the scrolling layout included.
+    pub(super) fn restore_into(&self, engine: &mut crate::Engine) {
+        let mut slot = self.slot();
+        if let crate::BindingState::Unresolved { since, .. } = &mut slot.binding {
+            // Reconciliation cycles are process-local, so restart the bounded
+            // settling window when restoring persisted state.
+            *since = 0;
+        }
+        // A slot merged in under a taken ID gets a new one: its width is dropped.
+        let keeps_id = engine.model().slot(self.id).is_none();
+        engine.insert_slot(slot);
+        if keeps_id {
+            let width = self.column_width.filter(|width| (1..=100).contains(width));
+            engine.set_column_width(self.id, width);
         }
     }
 

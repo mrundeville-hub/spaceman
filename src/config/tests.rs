@@ -711,7 +711,7 @@ right = 128
             left: 0,
             right: 128,
             single_window_max_width: 1600,
-            single_window_max_height: 0,
+            ..Spacing::NONE
         }
     );
     let height = "version = 1\n[settings]\nsingle_window_max_height = 1050\n";
@@ -757,6 +757,10 @@ fn spacing_rejects_out_of_range_and_unknown_keys_with_clear_messages() {
         (
             "[settings]\nsingle_window_max_height = 200",
             "settings.single_window_max_height must be 0 (off) or between 320 and 16384 px, got 200",
+        ),
+        (
+            "[settings]\nsingle_window_width_builtin = 101",
+            "settings.single_window_width_builtin must be 0 (off) or between 1 and 100 percent, got 101",
         ),
     ] {
         let error = Config::parse(&format!("version = 1\n{source}\n")).unwrap_err();

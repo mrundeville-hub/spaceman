@@ -468,7 +468,7 @@ fn config_gets_sets_and_resets_layout() {
     assert!(
         bad.stderr
             .unwrap()
-            .contains("expected 'dwindle' or 'columns'")
+            .contains("expected 'dwindle', 'columns', or 'scrolling'")
     );
 }
 

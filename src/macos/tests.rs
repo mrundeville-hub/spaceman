@@ -8,7 +8,7 @@ use super::{
     ax::{
         EXPOSE_DOCK_LAYER, EXPOSE_SHIELD_LAYER, StackedWindow, WindowServerWindow, hover_target,
         is_desktop_role, is_expose_overlay_surface, is_sheet_role, should_ignore_missing_window_id,
-        windows_reaching_point,
+        window_server_windows, windows_reaching_point,
     },
     classify::{
         DialogHint, TitleBar, TitleButton, WindowSubrole, is_chromium_popup, is_dialog,
@@ -780,7 +780,7 @@ fn worker_thread_queries_drain_objective_c_autorelease_pool() {
 #[test]
 fn window_event_monitor_wakes_parked_run_loop_on_refresh_and_drop() {
     let monitor = super::WindowEventMonitor::new();
-    assert!(monitor.take_dirty());
+    assert!(monitor.take_dirty(false));
     // Let the AX event thread park inside `CFRunLoop::run_in_mode` (24h timeout).
     thread::sleep(std::time::Duration::from_millis(25));
     monitor.refresh_applications();
@@ -883,3 +883,49 @@ fn held_modifiers_combines_hid_and_session_flags() {
 }
 
 mod hover;
+
+/// Asks this Mac's window server, so it needs a desktop session that holds still for a second.
+#[test]
+#[ignore = "performance benchmark"]
+fn asking_for_a_few_windows_answers_as_the_full_list_does_and_sooner() {
+    let windows: Vec<_> = window_server_windows(objc2_core_graphics::CGWindowListOption::OptionAll)
+        .expect("a window list")
+        .into_iter()
+        .map(|window| {
+            let app = AppInstanceId {
+                pid: window.pid,
+                launched_at: 1,
+            };
+            (
+                PhysicalWindowId {
+                    app,
+                    window_id: window.id,
+                },
+                window.frame,
+            )
+        })
+        .collect();
+    let ids: Vec<_> = windows.iter().map(|(id, _)| id.clone()).collect();
+    let frames = super::window_server_frames_of(&ids).expect("frames");
+    for (id, frame) in &windows {
+        assert_eq!(frames.get(&id.window_id), Some(frame), "{id:?}");
+        assert_eq!(super::window_server_frame(id), Some(*frame), "{id:?}");
+    }
+    let mut gone = ids[0].clone();
+    gone.window_id = u32::MAX;
+    assert_eq!(super::window_server_frame(&gone), None);
+    let time = |read: &dyn Fn()| {
+        let started = std::time::Instant::now();
+        (0..50).for_each(|_| read());
+        started.elapsed() / 50
+    };
+    let few = &ids[..ids.len().min(3)];
+    let targeted = time(&|| drop(super::window_server_frames_of(few)));
+    let full = time(&|| drop(super::window_server_frames()));
+    println!(
+        "{} windows: {targeted:?} for {} of them, {full:?} for all",
+        ids.len(),
+        few.len()
+    );
+    assert!(targeted < full);
+}

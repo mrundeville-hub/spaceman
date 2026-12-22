@@ -9,8 +9,8 @@ use objc2_core_foundation::{
 };
 use objc2_core_graphics::{
     CGRectMakeWithDictionaryRepresentation, CGWindowID, CGWindowListCopyWindowInfo,
-    CGWindowListOption, kCGWindowAlpha, kCGWindowBounds, kCGWindowLayer, kCGWindowNumber,
-    kCGWindowOwnerName, kCGWindowOwnerPID,
+    CGWindowListCreateDescriptionFromArray, CGWindowListOption, kCGWindowAlpha, kCGWindowBounds,
+    kCGWindowLayer, kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID,
 };
 
 use crate::{AppInstanceId, PhysicalWindowId, Rect};
@@ -83,14 +83,54 @@ pub(super) fn onscreen_windows() -> Option<HashMap<i32, HashMap<CGWindowID, i64>
 /// The window server's authoritative frame for a window. Accessibility frame
 /// reads can lag behind reality for apps with asynchronous accessibility
 /// servers (Electron); Core Graphics reflects the real position immediately.
-/// The full window list is queried because the single-window variant
-/// (`kCGWindowListOptionIncludingWindow`) silently returns nothing for some
-/// applications' windows.
+/// The single-window variant (`kCGWindowListOptionIncludingWindow`) silently
+/// returns nothing for some applications' windows, so this asks by ID and
+/// takes only the full window list's word that a window is gone.
 pub fn window_server_frame(id: &PhysicalWindowId) -> Option<Rect> {
-    window_server_windows(CGWindowListOption::OptionAll)?
+    let frame = |windows: Vec<WindowServerWindow>| {
+        windows
+            .into_iter()
+            .find(|window| window.id == id.window_id && window.pid == id.app.pid)
+            .map(|window| window.frame)
+    };
+    window_descriptions([id.window_id])
+        .and_then(|list| frame(ordinary_windows(&list)))
+        .or_else(|| frame(window_server_windows(CGWindowListOption::OptionAll)?))
+}
+
+/// Window-server frames that include those of `windows`. Asking for a few
+/// windows takes a fraction of a millisecond; a copy of the full list takes
+/// several with hundreds of windows open, so that is read only when one of
+/// `windows` is missing from the answer.
+pub fn window_server_frames_of(windows: &[PhysicalWindowId]) -> Option<HashMap<CGWindowID, Rect>> {
+    window_descriptions(windows.iter().map(|window| window.window_id))
+        .map(|list| frame_map(ordinary_windows(&list)))
+        .filter(|frames| {
+            windows
+                .iter()
+                .all(|window| frames.contains_key(&window.window_id))
+        })
+        .or_else(window_server_frames)
+}
+
+/// What the window server knows of `ids` alone; those it does not answer for are left out.
+fn window_descriptions(ids: impl IntoIterator<Item = CGWindowID>) -> Option<CFRetained<CFArray>> {
+    let mut ids: Vec<*const c_void> = ids
         .into_iter()
-        .find(|window| window.id == id.window_id && window.pid == id.app.pid)
-        .map(|window| window.frame)
+        .map(|id| ptr::without_provenance(id as usize))
+        .collect();
+    // SAFETY: `ids` holds `ids.len()` values, copied by the call; null callbacks make the array
+    // keep them as plain integers and never dereference them.
+    let ids = unsafe {
+        CFArray::new(
+            None,
+            ids.as_mut_ptr(),
+            isize::try_from(ids.len()).ok()?,
+            ptr::null(),
+        )
+    }?;
+    // SAFETY: the array holds `CGWindowID`s as its values, as the function requires.
+    unsafe { CGWindowListCreateDescriptionFromArray(Some(&ids)) }
 }
 
 /// `Dock` draws its Exposé surface here through macOS 26; `WindowManager` draws
@@ -474,22 +514,26 @@ pub(super) fn modal_window_server_windows() -> Option<Vec<WindowServerWindow>> {
 
 /// Frame and layer of `id` if it is a visible-alpha window on a modal-rescue layer (0, 3, 8).
 pub(super) fn modal_window_server_entry(id: &PhysicalWindowId) -> Option<(Rect, i64)> {
-    let list = CGWindowListCopyWindowInfo(
-        CGWindowListOption::OptionAll | CGWindowListOption::ExcludeDesktopElements,
-        0,
-    )?;
-    for entry in cf_array_items::<CFDictionary>(&list) {
-        if let Some((pid, wid, layer)) = window_server_entry(entry)
-            && pid == id.app.pid
-            && wid == id.window_id
-        {
-            if !is_modal_rescue_layer(layer) || !is_visible_alpha(window_server_alpha(entry)) {
-                return None;
-            }
-            return window_server_bounds(entry).map(|frame| (frame, layer));
-        }
-    }
-    None
+    // `Some(None)`: listed, but not such a window.
+    let find = |list: CFRetained<CFArray>| {
+        cf_array_items::<CFDictionary>(&list).find_map(|entry| {
+            let (pid, wid, layer) = window_server_entry(entry)?;
+            (pid == id.app.pid && wid == id.window_id).then(|| {
+                (is_modal_rescue_layer(layer) && is_visible_alpha(window_server_alpha(entry)))
+                    .then(|| window_server_bounds(entry).map(|frame| (frame, layer)))
+                    .flatten()
+            })
+        })
+    };
+    window_descriptions([id.window_id])
+        .and_then(find)
+        .or_else(|| {
+            find(CGWindowListCopyWindowInfo(
+                CGWindowListOption::OptionAll | CGWindowListOption::ExcludeDesktopElements,
+                0,
+            )?)
+        })
+        .flatten()
 }
 
 /// Window-server frames for every ordinary window currently on screen. A
@@ -502,32 +546,34 @@ pub fn onscreen_window_frames() -> Option<HashMap<CGWindowID, Rect>> {
 pub(super) fn window_server_windows(
     options: CGWindowListOption,
 ) -> Option<Vec<WindowServerWindow>> {
-    let mut windows = Vec::new();
     let list = CGWindowListCopyWindowInfo(options | CGWindowListOption::ExcludeDesktopElements, 0)?;
-    for entry in cf_array_items::<CFDictionary>(&list) {
-        let Some((pid, id, layer)) = window_server_identity(entry) else {
-            continue;
-        };
-        let Some(frame) = window_server_bounds(entry) else {
-            continue;
-        };
-        windows.push(WindowServerWindow {
-            pid,
-            id,
-            layer,
-            frame,
-        });
-    }
-    Some(windows)
+    Some(ordinary_windows(&list))
+}
+
+/// The ordinary windows among the window server's descriptions in `list`.
+fn ordinary_windows(list: &CFArray) -> Vec<WindowServerWindow> {
+    cf_array_items::<CFDictionary>(list)
+        .filter_map(|entry| {
+            let (pid, id, layer) = window_server_identity(entry)?;
+            Some(WindowServerWindow {
+                pid,
+                id,
+                layer,
+                frame: window_server_bounds(entry)?,
+            })
+        })
+        .collect()
+}
+
+fn frame_map(windows: Vec<WindowServerWindow>) -> HashMap<CGWindowID, Rect> {
+    windows
+        .into_iter()
+        .map(|window| (window.id, window.frame))
+        .collect()
 }
 
 fn window_server_frame_map(options: CGWindowListOption) -> Option<HashMap<CGWindowID, Rect>> {
-    Some(
-        window_server_windows(options)?
-            .into_iter()
-            .map(|window| (window.id, window.frame))
-            .collect(),
-    )
+    window_server_windows(options).map(frame_map)
 }
 
 /// An ordinary window's owner, ID and layer: layers 0 (normal) and 3 (floating) only.

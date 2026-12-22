@@ -11,7 +11,8 @@ hud = true
 hud_style = "icons"
 hud_position = "bottom"
 # How new windows split the workspace: "dwindle" (default, binary space partition along each
-# tile's longer side) or "columns" (side-by-side siblings).
+# tile's longer side), "columns" (side-by-side siblings), or "scrolling" (full-height columns on
+# a strip that scrolls sideways to the focused one).
 layout = "dwindle"
 update_channel = "stable"
 # Whether explicit keyboard/ctl focus actions move the mouse pointer: "off" (default) leaves
@@ -50,6 +51,10 @@ single_window_max_width = 0
 # The same for its height; with both, the window is centered on both axes.
 # 0 (the default) or 320 through 16384 points.
 single_window_max_height = 0
+# Its width as a percentage of the display instead, set apart for the built-in display and for
+# external ones. 0 (the default) follows single_window_max_width; 1 through 100 replaces it.
+single_window_width_builtin = 0
+single_window_width_external = 0
 # The order the Workspace HUD, the menu bar menu and three-finger swipes list workspaces in.
 # Listed workspaces come first; the rest follow as 1-10, then A-Z. It never enables a letter.
 # workspace_order = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]

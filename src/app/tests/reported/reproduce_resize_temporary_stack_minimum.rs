@@ -83,10 +83,15 @@ fn new_rig(
             .collect(),
         ..FakeBackend::default()
     };
-    let config = Config::parse(&format!(
+    let config = |layout: &str| {
+        Config::parse(&format!(
         "version = 1\n[settings]\nlayout = '{layout}'\n[settings.gaps]\ninner = {gap}\n[[workspaces]]\nworkspace = 6\nmonitor = 'left'\n[[workspaces]]\nworkspace = 9\nmonitor = 'right'\n"
-    )).unwrap();
-    let mut runtime = runtime_with_config(backend, config);
+    )).unwrap()
+    };
+    // A row built in Columns keeps its shape in Dwindle, the layout that stacks.
+    let mut runtime = runtime_with_config(backend, config("columns"));
+    command(&mut runtime, WorkerAction::Retile);
+    runtime.config = config(layout);
     assert_eq!(command(&mut runtime, WorkerAction::Retile).failed, 0);
     for i in 1..=count {
         assert_eq!(runtime.workspaces.workspace_of(&window(i)), Some(ws(side)));
@@ -98,7 +103,7 @@ fn new_rig(
 fn research_keyboard_resize_keeps_known_minimums_in_temporary_stack() {
     let mut escaped = false;
     for minimum in [0, 600] {
-        let mut runtime = new_rig("columns", 10, 6, 3, |_| minimum);
+        let mut runtime = new_rig("dwindle", 10, 6, 3, |_| minimum);
         let requested = runtime.workspaces.state();
         let widths = |runtime: &WorkspaceRuntime<FakeBackend>| {
             [window(1), window(2), window(3)].map(|w| runtime.backend.frames[&w])

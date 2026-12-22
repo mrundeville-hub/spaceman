@@ -27,7 +27,6 @@ mod login_item;
 #[allow(unsafe_code)]
 pub mod macos;
 pub mod model;
-#[cfg(feature = "motion")]
 pub mod motion;
 pub mod navigation;
 pub mod observation;
@@ -47,6 +46,7 @@ pub mod state_file;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod status_item;
+mod strip;
 pub mod swipe;
 pub mod switcher;
 #[cfg(target_os = "macos")]

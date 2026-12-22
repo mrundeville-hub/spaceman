@@ -90,6 +90,7 @@ When `inset >= R_outer` the inner shape is free and takes its component's own to
 | Key tray, pad 3 | 7.5 | `KEYS.tray_radius()` | `4.5 + 3` (compile-time assert) |
 | Recorder's hover and listening fill, pad 2 | 9.5 | `KEYS.button_radius()` | `7.5 + 2` (compile-time assert) |
 | HUD marker in its capsule, inset 7 | 15 | `hud::MARKER_RADIUS` | `22 - 7` (compile-time assert) |
+| HUD Layouts screen in its marker, inset 4 | 13 | `hud::grow` `screen_radius` | `21 - 4 - 4`, inside the capsule's border |
 | Dot, switch, HUD capsule | `h / 2` | pill | |
 
 ## Typography by role

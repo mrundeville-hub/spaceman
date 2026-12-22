@@ -214,7 +214,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let engine = self.workspaces.engine(workspace);
             let real_tiles = engine.bound_windows().len();
             let settings = self.layout_settings(resolved.output);
-            if self.workspaces.deck(workspace).is_monocle() {
+            if !self.workspaces.deck(workspace).is_split() {
                 if real_tiles > 0 {
                     continue;
                 }

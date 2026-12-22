@@ -103,7 +103,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         if pending.is_empty() {
             return Vec::new();
         }
-        let frames = self.reveal_frames(&pending);
+        let frames = self.backend.window_server_frames_of(&pending);
         self.confirm_restored_from_frames(&pending, frames.as_ref(), outputs, true)
     }
 
@@ -119,7 +119,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
         cancelled: &AtomicBool,
     ) -> Batch {
         let mut batch = Batch::default();
-        let server_frames = self.backend.window_server_frames();
+        let server_frames = self.backend.window_server_frames_of(outgoing);
         let mut plans = Vec::new();
         for window in outgoing {
             if cancelled.load(Ordering::Acquire) {
@@ -169,7 +169,10 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
 
     /// Record every plan's recovery frame and persist them in one write. On
     /// failure memory rolls back and the first window is named.
-    fn record_recoveries(&mut self, plans: &[ParkPlan]) -> Result<(), crate::PhysicalWindowId> {
+    pub(in crate::app) fn record_recoveries(
+        &mut self,
+        plans: &[ParkPlan],
+    ) -> Result<(), crate::PhysicalWindowId> {
         let mut previous = Vec::new();
         for plan in plans {
             if self.parked.get(&plan.window) == Some(&plan.recovery) {

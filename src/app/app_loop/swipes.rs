@@ -52,7 +52,7 @@ impl MainThreadAgent {
             SwipeMonitorMode::ListenOnly => false,
             SwipeMonitorMode::SuppressScroll => true,
         };
-        let want_scrub = self.trackpad_swipe && self.swipe_scrub;
+        let want_scrub = self.trackpad_swipe && (self.swipe_scrub || self.strip_swipes);
         if !want_scrub {
             self.cancel_active_scrub();
         }

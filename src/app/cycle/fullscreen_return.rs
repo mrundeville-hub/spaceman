@@ -116,9 +116,14 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let fullscreen = &self.space_transition.departed_layouts.fullscreen_tiles;
             return fullscreen.tile_for(window, workspace).cloned();
         };
+        // A relaunched window comes back as a column, not into the stack it was
+        // once dropped in.
+        let columns = self.config.layout() != crate::config::LayoutMode::Dwindle;
+        let axis = self.workspaces.engine(workspace).layout().root_axis();
         (recalled.workspace == workspace && !recalled.floating)
             .then(|| recalled.tile.clone())
             .flatten()
+            .filter(|tile| !columns || tile.splits.iter().all(|split| split.axis == axis))
     }
 
     /// The workspace a window seen unowned was released from for native

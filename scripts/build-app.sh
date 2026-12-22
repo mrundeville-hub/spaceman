@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds target/Spaceman.app and signs it with a Developer ID identity
-# (SPACEMAN_CODESIGN_IDENTITY, or the first one in the keychain).
+# (SPACEMAN_CODESIGN_IDENTITY, or the first one in the keychain), else with the self-signed
+# "Spaceman Local Signing" certificate, whose builds keep their permissions on this Mac only.
 # SPACEMAN_RELEASE_UNSIGNED=1 skips signing: the Release workflow's build job
 # makes the bundle that way and its sign job signs it (.github/release/).
 # With it, SPACEMAN_RELEASE_CHANNEL (stable or dev) and SPACEMAN_RELEASE_VERSION
@@ -14,6 +15,7 @@ icon_output="$root/target/AppIcon.assets"
 icon_info="$root/target/AppIcon-info.plist"
 identity=${SPACEMAN_CODESIGN_IDENTITY:-}
 unsigned=${SPACEMAN_RELEASE_UNSIGNED:-}
+local_identity="Spaceman Local Signing"
 deployment_target=$(/usr/bin/plutil -extract LSMinimumSystemVersion raw "$root/app/Info.plist")
 sdk_version=$(/usr/bin/xcrun --sdk macosx --show-sdk-version)
 cargo_bin=${CARGO:-}
@@ -42,12 +44,16 @@ if [ -z "$unsigned" ]; then
       | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' \
       | head -1)
   fi
+  # Not `-v`: macOS does not trust a self-signed certificate, though it signs with it.
+  if [ -z "$identity" ] && security find-identity -p codesigning | grep -q "\"$local_identity\""; then
+    identity=$local_identity
+  fi
   if [ -z "$identity" ]; then
     echo "No Developer ID Application identity found; set SPACEMAN_CODESIGN_IDENTITY." >&2
     exit 1
   fi
   case "$identity" in
-    "Developer ID Application:"*) ;;
+    "Developer ID Application:"*|"$local_identity") ;;
     *)
       echo "SPACEMAN_CODESIGN_IDENTITY must be a Developer ID Application identity, not '$identity'." >&2
       exit 1

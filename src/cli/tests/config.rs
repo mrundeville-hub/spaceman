@@ -245,6 +245,8 @@ fn config_gets_sets_and_shows_spacing() {
         ("gaps.right", "12"),
         ("single_window_max_width", "1600"),
         ("single_window_max_height", "1050"),
+        ("single_window_width_builtin", "80"),
+        ("single_window_width_external", "60"),
     ] {
         let set = temp.run(&["config", "set", key, value]);
         assert_eq!(set.exit_code, 0, "{:?}", set.stderr);
@@ -256,6 +258,13 @@ fn config_gets_sets_and_shows_spacing() {
     );
     assert_eq!(spacing.single_window_max_width, 1600);
     assert_eq!(spacing.single_window_max_height, 1050);
+    assert_eq!(
+        (
+            spacing.single_window_width_builtin,
+            spacing.single_window_width_external
+        ),
+        (80, 60)
+    );
     assert!(!Config::parse(&temp.read()).unwrap().hud());
     assert_eq!(
         temp.run(&["config", "get", "gaps.top"]).stdout.as_deref(),
@@ -273,6 +282,7 @@ fn config_gets_sets_and_shows_spacing() {
     assert_eq!(show["settings"]["gaps"]["left"], 0);
     assert_eq!(show["settings"]["single_window_max_width"], 1600);
     assert_eq!(show["settings"]["single_window_max_height"], 1050);
+    assert_eq!(show["settings"]["single_window_width_builtin"], 80);
     let shown = temp.run(&["config", "show"]).stdout.unwrap();
     assert_eq!(Config::parse(&shown).unwrap().spacing(), spacing);
 

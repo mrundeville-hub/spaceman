@@ -60,7 +60,20 @@ users never need a Developer ID identity):
 
 `install-app.sh` builds and signs `target/Spaceman.app`, installs `/Applications/Spaceman.app`,
 links `~/.local/bin/spaceman`, and opens the app. Set `SPACEMAN_CODESIGN_IDENTITY` if multiple
-signing identities are installed.
+signing identities are installed. Without a Developer ID it signs with a self-signed code-signing
+certificate named `Spaceman Local Signing`, if your keychain has one.
+
+### Update This Fork
+
+Homebrew and the downloads above install the original Spaceman, without this fork's changes. To move
+the installed app to the tip of this repository's `dev` branch:
+
+```sh
+./scripts/update    # links itself, so later just: spaceman-update
+```
+
+It lists the new commits, builds them apart from your checkout, and restarts Spaceman only once the
+new build is signed. Accessibility permission carries over.
 
 ## Quickstart
 
@@ -92,9 +105,10 @@ fire together.
 
 By default, workspaces `1`–`5` live on the main display and `6`–`10` on the secondary display (or
 set `per_display_workspaces = true` for independent `1`–`10` per display). New windows split in
-Dwindle or Columns order, small utilities such as Calculator and Stickies float automatically, and
-a non-activating Workspace HUD capsule shows workspace switches on each display (`Icons` or
-`Layouts`, bottom or top edge).
+Dwindle or Columns order, or join a strip of columns that scrolls sideways
+([Scrolling](docs/controls.md#scrolling-layout)), small utilities such as Calculator and Stickies
+float automatically, and a non-activating Workspace HUD capsule shows workspace switches on each
+display (`Icons` or `Layouts`, bottom or top edge).
 
 Spaceman reloads `~/Library/Application Support/Spaceman/config.toml` live when edited in Settings,
 an editor, or the CLI (full annotated template in [config.example.toml](config.example.toml)):

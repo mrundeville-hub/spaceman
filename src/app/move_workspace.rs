@@ -94,7 +94,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
 
         let move_started = self.backend.now();
         let mut source_incoming = source_replacement
-            .map(|workspace| self.workspaces.windows(workspace))
+            .map(|workspace| self.switched_windows(workspace, source_output))
             .unwrap_or_default();
         let source_incoming_originals: HashMap<_, _> = source_incoming
             .iter()
@@ -106,7 +106,7 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             })
             .collect();
         let mut displaced_outgoing = displaced
-            .map(|workspace| self.workspaces.windows(workspace))
+            .map(|workspace| self.switched_windows(workspace, target_output))
             .unwrap_or_default();
         self.order_back_to_front(&mut displaced_outgoing, |window| window.window_id);
         let moved_floating: Vec<_> = self

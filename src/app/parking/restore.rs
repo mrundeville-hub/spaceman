@@ -56,6 +56,8 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
             let windows: Vec<_> = visible
                 .iter()
                 .flat_map(|resolved| self.workspaces.windows(resolved.workspace))
+                // The strip's layout decides which of its columns show, and where.
+                .filter(|window| !self.is_shown_column(window))
                 .chain(
                     self.parked
                         .keys()
@@ -147,7 +149,11 @@ impl<B: WorkspaceBackend> WorkspaceRuntime<B> {
                 }
             }
             if !to_confirm.is_empty() {
-                let server_frames = self.backend.window_server_frames();
+                let windows: Vec<_> = to_confirm
+                    .iter()
+                    .map(|(window, _)| window.clone())
+                    .collect();
+                let server_frames = self.backend.window_server_frames_of(&windows);
                 for (window, target) in to_confirm {
                     let actual = match server_frames.as_ref() {
                         Some(frames) => frames.get(&window.window_id).copied(),
